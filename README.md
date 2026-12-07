@@ -55,8 +55,19 @@ t_trader/
 ├── signals.py             # 信号检测引擎（九转、尖尖、哆嗦、趋势、衰竭、共振）
 ├── templates/index.html   # 一屏展示界面
 ├── static/echarts.min.js  # 本地图表库
-└── requirements.txt
+├── requirements.txt
+└── push.py                 # 走 GitHub API 的同步脚本（见下）
 ```
+
+## 同步到 GitHub
+
+本机网络环境下 `github.com` 主域名被代理劫持（CONNECT 502），标准 `git push` 不可用，但 `api.github.com` 可达。因此提供 `push.py`，用法类似 `git push`：
+
+```bash
+python push.py "本次修改说明"
+```
+
+脚本自动比对本地与远端文件，仅同步新增/修改/删除的文件，不会做无谓提交。凭据复用 `git credential` 里已保存的 GitHub token。
 
 ## 数据源说明
 
@@ -70,5 +81,3 @@ t_trader/
 ## License
 
 MIT
-
-# 同步测试标记（可删除）
