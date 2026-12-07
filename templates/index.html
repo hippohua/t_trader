@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>做T交易指引</title>
+<script src="/static/echarts.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Microsoft YaHei","PingFang SC",sans-serif; background:#f5f6f8; color:#222; font-size:13px; }
+  .top { background:#fff; border-bottom:1px solid #e3e5e8; padding:10px 16px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; position:sticky; top:0; z-index:20; }
+  .top h1 { font-size:16px; margin:0 14px 0 0; font-weight:500; white-space:nowrap; }
+  .top label { color:#666; }
+  input,select,button { font-family:inherit; font-size:13px; padding:5px 8px; border:1px solid #ccd0d6; border-radius:4px; background:#fff; }
+  input[type=text] { width:100px; }
+  input[type=date] { width:120px; }
+  input[type=number] { width:82px; }
+  button { background:#1f6feb; color:#fff; border-color:#1f6feb; cursor:pointer; padding:6px 16px; }
+  button:hover { background:#1759c4; }
+  .grid { display:grid; grid-template-columns: minmax(0,1fr) 320px; gap:10px; padding:10px; align-items:start; }
+  .main { display:flex; flex-direction:column; gap:10px; min-width:0; }
+  .card { background:#fff; border:1px solid #e3e5e8; border-radius:6px; overflow:hidden; }
+  .card h2 { font-size:13px; font-weight:500; margin:0; padding:8px 12px; background:#fafbfc; border-bottom:1px solid #eceff2; display:flex; justify-content:space-between; align-items:center; }
+  .chart { width:100%; height:300px; }
+  .chart.small { height:230px; }
+  .side { display:flex; flex-direction:column; gap:10px; position:sticky; top:62px; }
+  .side .pad { padding:10px 12px; }
+  .action { font-size:20px; font-weight:500; margin:4px 0 8px; }
+  .sell { color:#0a8f4d; } .buy { color:#d92b2b; } .hold { color:#888; }
+  .badge { display:inline-block; padding:2px 7px; border-radius:3px; background:#eef2f7; color:#456; margin-right:4px; font-size:12px; }
+  .badge.s{background:#e6f6ed;color:#0a8f4d;} .badge.b{background:#fdeaea;color:#d92b2b;}
+  .tagline { color:#555; line-height:1.7; }
+  ul { margin:6px 0 0; padding-left:18px; line-height:1.75; color:#444; }
+  .kv { display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px dotted #eee; }
+  .kv:last-child { border-bottom:none; }
+  .kv b { font-weight:500; }
+  .red{color:#d92b2b;} .green{color:#0a8f4d;}
+  .peer { display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px dotted #eee; }
+  .peer:last-child{border:none;}
+  .loading { display:none; padding:12px; color:#1f6feb; }
+  .err { display:none; padding:10px 12px; background:#fff2f2; color:#b00; border:1px solid #f5c2c2; border-radius:4px; margin:10px; }
+  .hint { color:#888; font-size:12px; padding:2px 12px 8px; line-height:1.6; }
+  @media (max-width:1000px){ .grid{grid-template-columns:1fr;} .side{position:static;} }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>做T交易指引</h1>
+  <label>代码</label><input type="text" id="code" value="600519" placeholder="如 600519">
+  <label>周期</label>
+  <select id="period"><option value="day">日线</option><option value="min">分钟线</option></select>
+  <select id="scale"><option value="5">5分</option><option value="15">15分</option><option value="30">30分</option><option value="60">60分</option></select>
+  <label>数量</label><input type="number" id="qty" value="1000" min="0">
+  <label>买入日</label><input type="date" id="buy_date">
+  <label>买入价</label><input type="number" id="buy_price" step="0.01" min="0" placeholder="选填">
+  <button id="btn">分析</button>
+  <span class="hint" style="padding:0;color:#999">按「同类相提 · 衰竭为佳 · 多点共振」给出参考</span>
+</div>
+
+<div class="err" id="err"></div>
+<div class="loading" id="loading">正在拉取K线并计算信号，请稍候…</div>
+
+<div class="grid" id="result" style="display:none">
+  <div class="main">
+    <div class="card">
+      <h2><span id="title1">主标的 K线 + MACD</span><span id="trendTag" class="badge"></span></h2>
+      <div id="chart1" class="chart"></div>
+    </div>
+    <div class="card">
+      <h2><span id="title2">参考指数 K线 + MACD</span></h2>
+      <div id="chart2" class="chart small"></div>
+    </div>
+    <div class="card">
+      <h2><span id="title3">参考ETF K线</span></h2>
+      <div id="chart3" class="chart small"></div>
+    </div>
+    <div class="card">
+      <h2><span id="title4">同类个股对照</span></h2>
+      <div id="chart4" class="chart small"></div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card"><h2>交易指引</h2><div class="pad">
+      <div class="action" id="action">—</div>
+      <div id="adviceBadges"></div>
+      <div class="hint" id="adviceHint"></div>
+    </div></div>
+    <div class="card"><h2>趋势判断</h2><div class="pad">
+      <div id="trendBox"></div>
+      <ul id="trendReasons"></ul>
+    </div></div>
+    <div class="card"><h2>买卖点与依据</h2><div class="pad">
+      <div id="pointBox"></div>
+      <ul id="evidences"></ul>
+    </div></div>
+    <div class="card"><h2>操作纪律</h2><div class="pad"><ul id="discipline"></ul></div></div>
+    <div class="card"><h2>持仓与同类标的</h2><div class="pad">
+      <div id="holdingBox"></div>
+      <div id="peerBox" style="margin-top:8px"></div>
+    </div></div>
+  </div>
+</div>
+
+<script>
+var charts = {};
+function initChart(id){
+  if(!charts[id]){ charts[id] = echarts.init(document.getElementById(id)); }
+  return charts[id];
+}
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function klineOption(rows, md, marks, title, withMacd){
+  var dates = rows.map(function(r){return r.date;});
+  var kdata = rows.map(function(r){return [r.open,r.close,r.low,r.high];});
+  var vols = rows.map(function(r,i){return {value:r.volume, itemStyle:{color: r.close>=r.open?'#d92b2b':'#0a8f4d'}};});
+  var markPoints = [];
+  var markAreas = [];
+  (marks.turns||[]).forEach(function(t){
+    if(t.index>=rows.length) return;
+    var sell = t.type==='sell9';
+    markPoints.push({name:sell?'卖9':'买9', coord:[t.date, sell?rows[t.index].high*1.02:rows[t.index].low*0.98],
+      symbol:'triangle', symbolSize:9, itemStyle:{color:sell?'#0a8f4d':'#d92b2b'},
+      label:{show:true, formatter:sell?'九转卖':'九转买', fontSize:10, position:sell?'top':'bottom', color:sell?'#0a8f4d':'#d92b2b'}});
+  });
+  (marks.peaks||[]).forEach(function(p){
+    if(p.index>=rows.length) return;
+    var top=p.type==='top';
+    markPoints.push({name:top?'尖尖':'尖底', coord:[p.date, top?p.price*1.008:p.price*0.992],
+      symbol:'diamond', symbolSize:8, itemStyle:{color:top?'#e07b00':'#2b6cb0'},
+      label:{show:true, formatter:top?'尖尖':'尖底', fontSize:10, position:top?'top':'bottom', color:'#666'}});
+  });
+  if(marks.duosuo){
+    markAreas.push([{xAxis:marks.duosuo.date_start,yAxis:marks.duosuo.high},{xAxis:marks.duosuo.date_end,yAxis:marks.duosuo.low}]);
+  }
+  var gridTop = 32;
+  var gridHeight = withMacd ? '52%' : '70%';
+  var grids = [{left:52,right:16,top:gridTop,height:gridHeight}];
+  var xAxes = [{type:'category',data:dates,gridIndex:0,axisLabel:{show:false},axisLine:{lineStyle:{color:'#ccc'}}}];
+  var yAxes = [{scale:true,gridIndex:0,splitLine:{lineStyle:{color:'#f0f0f0'}},axisLabel:{color:'#888'}}];
+  var series = [
+    {name:'K线',type:'candlestick',data:kdata,xAxisIndex:0,yAxisIndex:0,
+      itemStyle:{color:'#d92b2b',color0:'#0a8f4d',borderColor:'#d92b2b',borderColor0:'#0a8f4d'},
+      markPoint:{data:markPoints}, markArea:markAreas.length?{silent:true,itemStyle:{color:'rgba(230,160,40,0.10)'},data:markAreas}:undefined}
+  ];
+  if(withMacd && md){
+    grids.push({left:52,right:16,top:'74%',height:'18%'});
+    xAxes.push({type:'category',data:dates,gridIndex:1,axisLabel:{fontSize:10,color:'#888'},axisLine:{lineStyle:{color:'#ccc'}}});
+    yAxes.push({scale:true,gridIndex:1,splitLine:{show:false},axisLabel:{fontSize:10,color:'#888'}});
+    series.push({name:'MACD',type:'bar',xAxisIndex:1,yAxisIndex:1,data:md.hist.map(function(h){
+      return {value:h,itemStyle:{color:h>=0?'#d92b2b':'#0a8f4d'}};})});
+    series.push({name:'DIF',type:'line',xAxisIndex:1,yAxisIndex:1,data:md.dif,showSymbol:false,lineStyle:{width:1,color:'#e6a023'}});
+    series.push({name:'DEA',type:'line',xAxisIndex:1,yAxisIndex:1,data:md.dea,showSymbol:false,lineStyle:{width:1,color:'#2b6cb0'}});
+  }
+  return {
+    animation:false,
+    title:{text:title||'',left:8,top:4,textStyle:{fontSize:12,fontWeight:'normal',color:'#555'}},
+    tooltip:{trigger:'axis',axisPointer:{type:'cross'}},
+    grid:grids,xAxis:xAxes,yAxis:yAxes,
+    dataZoom:[{type:'inside',xAxisIndex:withMacd?[0,1]:[0],start:55,end:100},
+              {type:'slider',xAxisIndex:withMacd?[0,1]:[0],bottom:2,height:14,start:55,end:100}],
+    series:series
+  };
+}
+
+function render(data){
+  document.getElementById('result').style.display='grid';
+  document.getElementById('err').style.display='none';
+  var rows=data.rows, a=data.analysis, adv=a.advice;
+  document.getElementById('title1').textContent = data.name+' '+data.code+' K线 + MACD';
+  var tt=document.getElementById('trendTag');
+  tt.textContent='趋势：'+a.trend.trend;
+  tt.className='badge '+(a.trend.trend==='上行'?'b':a.trend.trend==='下行'?'s':'');
+  initChart('chart1').setOption(klineOption(rows,a.macd,{turns:a.turns,peaks:a.peaks,duosuo:a.duosuo},'',true),true);
+
+  var comp=data.comparison||[];
+  ['chart2','chart3','chart4'].forEach(function(id){ initChart(id).clear(); });
+  if(comp[0]){
+    document.getElementById('title2').textContent=comp[0].name+' ('+comp[0].code+') 参考指数 K线 + MACD';
+    initChart('chart2').setOption(klineOption(comp[0].rows,comp[0].macd,{},'',true),true);
+  }
+  if(comp[1]){
+    document.getElementById('title3').textContent=comp[1].name+' ('+comp[1].code+') 参考ETF K线';
+    initChart('chart3').setOption(klineOption(comp[1].rows,null,{},'',false),true);
+  }
+  if(comp[2]){
+    document.getElementById('title4').textContent=comp[2].name+' ('+comp[2].code+') 同类个股 K线';
+    initChart('chart4').setOption(klineOption(comp[2].rows,null,{},'',false),true);
+  }
+
+  var cls = adv.action.indexOf('卖')>=0?'sell':adv.action.indexOf('买')>=0?'buy':'hold';
+  var el=document.getElementById('action');
+  el.textContent=adv.action+'（'+adv.strength+'）';
+  el.className='action '+cls;
+  document.getElementById('adviceBadges').innerHTML='<span class="badge">综合评分 '+adv.score+'</span><span class="badge">现价 '+adv.price+'</span>';
+  document.getElementById('adviceHint').textContent='评分≥3 强卖出、1~2 偏卖、≤-3 强买入、-1~-2 偏买，其余观望。信号仅为规则参考，非投资建议。';
+
+  document.getElementById('trendBox').innerHTML='<div class="kv"><span>当前趋势</span><b>'+esc(a.trend.trend)+'</b></div><div class="kv"><span>趋势评分</span><b>'+a.trend.score+'</b></div>'+
+    '<div class="kv"><span>MA5 / MA10 / MA20</span><b>'+a.trend.ma5+' / '+a.trend.ma10+' / '+a.trend.ma20+'</b></div>';
+  document.getElementById('trendReasons').innerHTML=a.trend.reasons.map(function(r){return '<li>'+esc(r)+'</li>';}).join('');
+
+  var pb='';
+  if(adv.exhaustion){
+    pb+='<div class="kv"><span>'+esc(adv.exhaustion.type)+'</span><b>'+esc(adv.exhaustion.date)+'</b></div>';
+  }
+  if(adv.duosuo){
+    pb+='<div class="kv"><span>哆嗦区间</span><b>'+adv.duosuo.low+' ~ '+adv.duosuo.high+'</b></div>';
+  }
+  (adv.peaks||[]).slice(-2).forEach(function(p){
+    pb+='<div class="kv"><span>最近'+(p.type==='top'?'尖尖':'尖底')+'</span><b>'+esc(p.date)+' · '+p.price+'</b></div>';
+  });
+  document.getElementById('pointBox').innerHTML=pb||'<span class="hint">暂无明确点位</span>';
+  document.getElementById('evidences').innerHTML=adv.evidences.map(function(e){return '<li>'+esc(e)+'</li>';}).join('');
+  document.getElementById('discipline').innerHTML=adv.discipline.map(function(d){return '<li>'+esc(d)+'</li>';}).join('');
+
+  var h=data.holding;
+  if(h){
+    var pc=h.pnl>=0?'red':'green';
+    document.getElementById('holdingBox').innerHTML='<div class="kv"><span>持仓</span><b>'+h.qty+'股 @ '+h.buy_price+'</b></div>'+
+      '<div class="kv"><span>最新价</span><b>'+h.last_price+'</b></div>'+
+      '<div class="kv"><span>浮动盈亏</span><b class="'+pc+'">'+(h.pnl>=0?'+':'')+h.pnl+' ('+(h.pnl_pct>=0?'+':'')+h.pnl_pct+'%)</b></div>';
+  } else {
+    document.getElementById('holdingBox').innerHTML='<span class="hint">填写买入价可计算持仓盈亏</span>';
+  }
+  var p=data.peers;
+  var html='<div class="kv"><span>所属板块</span><b>'+esc(p.sector)+'</b></div>'+
+    '<div class="kv"><span>参考指数</span><b>'+esc(p.index_name)+' '+p.index_code+'</b></div>'+
+    '<div class="kv"><span>参考ETF</span><b>'+esc(p.etf_name)+' '+p.etf_code+'</b></div>';
+  p.peers.forEach(function(x){ html+='<div class="peer"><span>'+esc(x.name)+'</span><span>'+x.code+'</span></div>'; });
+  document.getElementById('peerBox').innerHTML=html;
+}
+
+document.getElementById('btn').onclick=function(){
+  var code=document.getElementById('code').value.trim();
+  if(!code){ alert('请输入股票代码'); return; }
+  var period=document.getElementById('period').value;
+  document.getElementById('scale').style.display = period==='min'?'inline':'none';
+  var payload={
+    code:code, period:period, scale:document.getElementById('scale').value,
+    count:120, qty:document.getElementById('qty').value,
+    buy_date:document.getElementById('buy_date').value,
+    buy_price:document.getElementById('buy_price').value
+  };
+  document.getElementById('loading').style.display='block';
+  document.getElementById('err').style.display='none';
+  var xhr=new XMLHttpRequest();
+  xhr.open('POST','/api/analyze',true);
+  xhr.setRequestHeader('Content-Type','application/json');
+  xhr.onreadystatechange=function(){
+    if(xhr.readyState!==4) return;
+    document.getElementById('loading').style.display='none';
+    var res;
+    try{ res=JSON.parse(xhr.responseText); }catch(e){ res={error:'响应解析失败'}; }
+    if(res.error){ var e=document.getElementById('err'); e.textContent=res.error; e.style.display='block'; return; }
+    render(res);
+  };
+  xhr.send(JSON.stringify(payload));
+};
+window.onresize=function(){ for(var k in charts){ charts[k].resize(); } };
+document.getElementById('scale').style.display='none';
+</script>
+</body>
+</html>
