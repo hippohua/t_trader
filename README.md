@@ -70,3 +70,5 @@ t_trader/
 ## License
 
 MIT
+
+# 同步测试标记（可删除）
