@@ -98,7 +98,11 @@ def fallback(code):
 
 
 def recommend(code, name=""):
-    """返回 {sector, index_code, etf_code, peers:[(code,name)]}"""
+    """返回 {sector, index_code, etf_code, peers:[(code,name)]}
+
+    优先级：静态精确表 → 东财板块动态映射 → 宽基兜底。
+    静态表覆盖的热门票零请求；冷门票用真实板块归属生成高相关对照。
+    """
     code = str(code).strip()
     info = CODE_MAP.get(code)
     if not info and name:
@@ -106,6 +110,14 @@ def recommend(code, name=""):
             if any(k in name for k in keys):
                 info = (sector, idx, etf, peers)
                 break
+
+    # 静态表未命中：用东财板块数据动态生成
+    if not info:
+        from eastmoney_peers import dynamic_recommend
+        dynamic = dynamic_recommend(code, name)
+        if dynamic:
+            return dynamic
+
     if not info:
         info = fallback(code)
 
