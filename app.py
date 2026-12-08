@@ -69,10 +69,12 @@ def api_analyze():
                 "cost": round(buy_price * qty, 2),
             }
 
-        # 同类标的K线（指数+ETF+2只同类个股），用于一屏对照
+        # 同类标的K线（指数+ETF+最多4只同类个股），用于一屏对照
         comparison = []
         seen = set()
-        for item in [peers["index_code"], peers["etf_code"]] + [p["code"] for p in peers["peers"][:2]]:
+        candidates = [peers["index_code"], peers["etf_code"]] + [p["code"] for p in peers["peers"][:4]]
+        # ETF 可能匹配不到，空代码直接跳过，避免无效请求
+        for item in [c for c in candidates if c]:
             if item in seen:
                 continue
             seen.add(item)
