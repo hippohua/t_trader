@@ -73,6 +73,8 @@ python push.py "本次修改说明"
 
 脚本自动比对本地与远端文件，仅同步新增/修改/删除的文件，不会做无谓提交。凭据复用 `git credential` 里已保存的 GitHub token。
 
+文件清单来自 `git ls-files`（遵守 `.gitignore`，不会把 `__pycache__` 推上去），哈希用 `git hash-object --no-filters` 计算，与 API 推送的原始字节口径一致——避免 Windows `core.autocrlf=true` 下把未改动文件误判为变更。
+
 ## 数据源说明
 
 - 腾讯日线：`https://web.ifzq.gtimg.cn/appstock/app/fqkline/get`
