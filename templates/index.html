@@ -151,15 +151,15 @@
         <div id="chart1" class="chart"></div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="card2">
       <div class="chead"><span class="ttl" id="title2">参考指数 K线 + MACD</span></div>
       <div id="chart2" class="chart"></div>
     </div>
-    <div class="card">
+    <div class="card" id="card3">
       <div class="chead"><span class="ttl" id="title3">参考ETF K线</span></div>
       <div id="chart3" class="chart"></div>
     </div>
-    <div class="card">
+    <div class="card" id="card4">
       <div class="chead"><span class="ttl" id="title4">同类个股对照</span></div>
       <div id="chart4" class="chart"></div>
     </div>
@@ -365,14 +365,18 @@ function render(data){
 
   var comp=data.comparison||[];
   function pick(role){ for(var i=0;i<comp.length;i++){ if(comp[i].role===role) return comp[i]; } return null; }
+  function showCard(n,on){ document.getElementById('card'+n).style.display=on?'':'none'; }
   ['chart2','chart3','chart4'].forEach(function(id){ initChart(id).clear(); });
   var idx=pick('指数');
+  showCard(2,!!idx);
   if(idx){ document.getElementById('title2').textContent=idx.name+' ('+idx.code+') · 指数 K线 + MACD';
     initChart('chart2').setOption(klineOption(idx.rows,idx.macd,{}, {macd:true,marks:false}),true); }
   var etf=pick('ETF');
+  showCard(3,!!etf);
   if(etf){ document.getElementById('title3').textContent=etf.name+' ('+etf.code+') · ETF K线';
     initChart('chart3').setOption(klineOption(etf.rows,null,{}, {macd:false,marks:false}),true); }
   var same=comp.filter(function(x){return x.role==='同类';});
+  showCard(4,same.length>0);
   if(same.length){
     var palette=['#f0474b','#4f9cf9','#e8b339','#c77dff','#26c6da'];
     var list=[{name:data.name,rows:rows,color:palette[0]}];
