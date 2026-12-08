@@ -45,29 +45,47 @@ def macd(closes, fast=12, slow=26, signal=9):
 
 
 # ---------- 1. 神奇九转 ----------
-def nine_turns(rows):
-    """返回最近完成的九转结构列表：{type:'buy9'/'sell9', index, date, price}"""
+def _nine_seq(rows):
+    """逐日九转计数序列，与 rows 等长。每根K线为 None 或 {num:1-9, type:'sell'/'buy'}。
+    收盘价连续9天高于/低于各自4天前即为一个结构，满9后归零重计。
+    前端据此把 1~9 每个数字都标在K线上（同花顺风格）。"""
     closes = [r["close"] for r in rows]
     n = len(closes)
-    signals = []
-    if n < 14:
-        return signals
-    up_count, down_count = 0, 0
+    seq = [None] * n
+    if n < 5:
+        return seq
+    up = down = 0
     for i in range(4, n):
         if closes[i] > closes[i - 4]:
-            up_count += 1
-            down_count = 0
+            up += 1
+            down = 0
         elif closes[i] < closes[i - 4]:
-            down_count += 1
-            up_count = 0
+            down += 1
+            up = 0
         else:
-            up_count, down_count = 0, 0
-        if up_count == 9:
-            signals.append({"type": "sell9", "index": i, "date": rows[i]["date"], "price": closes[i]})
-            up_count = 0
-        if down_count == 9:
-            signals.append({"type": "buy9", "index": i, "date": rows[i]["date"], "price": closes[i]})
-            down_count = 0
+            up = down = 0
+        if up:
+            seq[i] = {"num": min(up, 9), "type": "sell"}
+        elif down:
+            seq[i] = {"num": min(down, 9), "type": "buy"}
+        if up == 9:
+            up = 0
+        if down == 9:
+            down = 0
+    return seq
+
+
+def nine_turns(rows):
+    """返回最近完成的九转结构列表：{type:'buy9'/'sell9', index, date, price}"""
+    seq = _nine_seq(rows)
+    closes = [r["close"] for r in rows]
+    signals = []
+    for i, s in enumerate(seq):
+        if s and s["num"] == 9:
+            signals.append({
+                "type": "sell9" if s["type"] == "sell" else "buy9",
+                "index": i, "date": rows[i]["date"], "price": closes[i],
+            })
     return signals[-8:]
 
 
@@ -350,6 +368,7 @@ def analyze(rows):
     return {
         "macd": md,
         "turns": turns,
+        "turn_seq": _nine_seq(rows),  # 逐日九转计数，供前端标注1-9
         "peaks": peaks,
         "duosuo": duosuo,
         "trend": trend,
