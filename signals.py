@@ -259,10 +259,9 @@ def build_advice(rows, md, trend, turns, peaks, duosuo, exhaustion):
     peaks_recent = peaks[-3:]
     tops = [p for p in peaks_recent if p["type"] == "top"]
     bots = [p for p in peaks_recent if p["type"] == "bottom"]
-    if price >= (tops[-1]["price"] if tops else price):
-        if tops:
-            score += 1
-            evidences.append("接近前尖尖高点 %.2f（同类相提：尖尖找尖尖，关注右侧卖出）" % tops[-1]["price"])
+    if tops and price >= tops[-1]["price"]:
+        score += 1
+        evidences.append("接近前尖尖高点 %.2f（同类相提：尖尖找尖尖，关注右侧卖出）" % tops[-1]["price"])
     if bots:
         score -= 1
         evidences.append("下方尖尖低点 %.2f 可作回接参考" % bots[-1]["price"])
@@ -277,8 +276,9 @@ def build_advice(rows, md, trend, turns, peaks, duosuo, exhaustion):
         score += 2 if exhaustion["direction"] == "sell" else -2
         evidences.append("%s：%s" % (exhaustion["type"], "、".join(exhaustion["conditions"])))
 
-    # 趋势
-    score += trend["score"]
+    # 趋势：顺势而为——上行利于正T(低吸买入,记负分)，下行利于倒T(高抛卖出,记正分)
+    # 注意：本项目统一约定「正分=卖出方向、负分=买入方向」，与趋势分的正负号相反
+    score -= trend["score"]
     evidences.extend(trend["reasons"])
 
     # MACD 柱方向
