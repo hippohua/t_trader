@@ -162,6 +162,38 @@ function klineOption(rows, md, marks, title, withMacd){
   };
 }
 
+// 同类相提：把主标的与对照标的归一化到首价=100，一屏看相对强弱
+function compareOption(list){
+  var baseDates=list.length?list[0].rows.map(function(r){return r.date;}):[];
+  var ss=list.map(function(x,idx){
+    var first=x.rows.length?x.rows[0].close:1;
+    var map={}; x.rows.forEach(function(r){map[r.date]=r.close;});
+    var last=null;
+    var vals=baseDates.map(function(d){
+      if(map[d]!=null) last=map[d];
+      return last==null?null:+(last/first*100).toFixed(2);
+    });
+    var s={name:x.name,type:'line',data:vals,showSymbol:false,connectNulls:true,
+      lineStyle:{width:idx===0?2:1.4,color:x.color},itemStyle:{color:x.color}};
+    if(idx===0){
+      s.markLine={silent:true,symbol:'none',data:[{yAxis:100}],
+        lineStyle:{color:'#bbb',type:'dashed',width:1},label:{show:false}};
+    }
+    return s;
+  });
+  return {
+    animation:false,
+    legend:{data:list.map(function(x){return x.name;}),top:2,left:8,textStyle:{fontSize:10,color:'#666'}},
+    tooltip:{trigger:'axis'},
+    grid:{left:46,right:16,top:30,bottom:26},
+    xAxis:{type:'category',data:baseDates,axisLabel:{fontSize:10,color:'#888'},axisLine:{lineStyle:{color:'#ccc'}}},
+    yAxis:{scale:true,splitLine:{lineStyle:{color:'#f0f0f0'}},axisLabel:{fontSize:10,color:'#888'}},
+    dataZoom:[{type:'inside',start:55,end:100},
+              {type:'slider',bottom:2,height:14,start:55,end:100}],
+    series:ss
+  };
+}
+
 function render(data){
   document.getElementById('result').style.display='grid';
   document.getElementById('err').style.display='none';
@@ -172,19 +204,28 @@ function render(data){
   tt.className='badge '+(a.trend.trend==='上行'?'b':a.trend.trend==='下行'?'s':'');
   initChart('chart1').setOption(klineOption(rows,a.macd,{turns:a.turns,peaks:a.peaks,duosuo:a.duosuo},'',true),true);
 
+  // 后端按 role 标注了对照标的身份，按 role 取而不是按数组下标——
+  // 某个标的拉取失败时下标会错位，按 role 取才能始终对上标题
   var comp=data.comparison||[];
+  function pick(role){ for(var i=0;i<comp.length;i++){ if(comp[i].role===role) return comp[i]; } return null; }
   ['chart2','chart3','chart4'].forEach(function(id){ initChart(id).clear(); });
-  if(comp[0]){
-    document.getElementById('title2').textContent=comp[0].name+' ('+comp[0].code+') 参考指数 K线 + MACD';
-    initChart('chart2').setOption(klineOption(comp[0].rows,comp[0].macd,{},'',true),true);
+  var idx=pick('指数');
+  if(idx){
+    document.getElementById('title2').textContent=idx.name+' ('+idx.code+') 参考指数 K线 + MACD';
+    initChart('chart2').setOption(klineOption(idx.rows,idx.macd,{},'',true),true);
   }
-  if(comp[1]){
-    document.getElementById('title3').textContent=comp[1].name+' ('+comp[1].code+') 参考ETF K线';
-    initChart('chart3').setOption(klineOption(comp[1].rows,null,{},'',false),true);
+  var etf=pick('ETF');
+  if(etf){
+    document.getElementById('title3').textContent=etf.name+' ('+etf.code+') 参考ETF K线';
+    initChart('chart3').setOption(klineOption(etf.rows,null,{},'',false),true);
   }
-  if(comp[2]){
-    document.getElementById('title4').textContent=comp[2].name+' ('+comp[2].code+') 同类个股 K线';
-    initChart('chart4').setOption(klineOption(comp[2].rows,null,{},'',false),true);
+  var same=comp.filter(function(x){return x.role==='同类';});
+  if(same.length){
+    var palette=['#d92b2b','#2b6cb0','#e07b00','#805ad5','#319795'];
+    var list=[{name:data.name,rows:rows,color:palette[0]}];
+    same.forEach(function(x,i){ list.push({name:x.name,rows:x.rows,color:palette[(i+1)%palette.length]}); });
+    document.getElementById('title4').textContent='同类个股对照 · 归一化(首价=100)';
+    initChart('chart4').setOption(compareOption(list),true);
   }
 
   var cls = adv.action.indexOf('卖')>=0?'sell':adv.action.indexOf('买')>=0?'buy':'hold';
@@ -233,7 +274,6 @@ document.getElementById('btn').onclick=function(){
   var code=document.getElementById('code').value.trim();
   if(!code){ alert('请输入股票代码'); return; }
   var period=document.getElementById('period').value;
-  document.getElementById('scale').style.display = period==='min'?'inline':'none';
   var payload={
     code:code, period:period, scale:document.getElementById('scale').value,
     count:120, qty:document.getElementById('qty').value,
@@ -256,7 +296,12 @@ document.getElementById('btn').onclick=function(){
   xhr.send(JSON.stringify(payload));
 };
 window.onresize=function(){ for(var k in charts){ charts[k].resize(); } };
-document.getElementById('scale').style.display='none';
+function syncScale(){
+  document.getElementById('scale').style.display =
+    document.getElementById('period').value==='min'?'inline':'none';
+}
+document.getElementById('period').addEventListener('change',syncScale);
+syncScale();
 </script>
 </body>
 </html>
