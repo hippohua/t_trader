@@ -14,8 +14,10 @@ SESSION.trust_env = False
 HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn/"}
 
 def to_market_code(code):
-    """600519 -> sh600519, 000001 -> sz000001"""
+    """600519 -> sh600519, 000001 -> sz000001；bk0459 保持原样(东财板块指数)"""
     code = str(code).strip()
+    if code.lower().startswith("bk"):
+        return "bk" + code[2:].lower()
     if code.startswith(("sh", "sz", "bj")):
         return code
     if code.startswith(("6", "9")):
@@ -95,14 +97,21 @@ def get_minute(code, scale=5, datalen=300):
 
 
 def get_kline(code, period="day", count=120, minute_scale=5):
+    if str(code).lower().startswith("bk"):
+        # 东财板块指数：只支持日线，分钟线回落到当日实时(用日线代替)
+        from eastmoney_peers import get_board_kline
+        return get_board_kline(code, count)
     if period == "day":
         return get_daily(code, count)
     return get_minute(code, minute_scale, count)
 
 
 def get_name(code):
-    """从腾讯实时接口取股票名称。"""
+    """从腾讯实时接口取名称；bk 前缀走东财板块名。"""
     mc = to_market_code(code)
+    if mc.startswith("bk"):
+        from eastmoney_peers import get_board_name
+        return get_board_name(mc)
     try:
         r = SESSION.get(
             "https://qt.gtimg.cn/q=%s" % mc,
