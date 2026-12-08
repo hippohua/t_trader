@@ -13,11 +13,6 @@ SESSION = requests.Session()
 SESSION.trust_env = False
 HEADERS = {"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn/"}
 
-# 指数/ETF/板块代码前缀映射
-INDEX_PREFIX = {"000": "sh", "399": "sz"}
-ETF_PREFIX = {"5": "sh", "1": "sz"}
-
-
 def to_market_code(code):
     """600519 -> sh600519, 000001 -> sz000001"""
     code = str(code).strip()
