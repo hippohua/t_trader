@@ -77,11 +77,16 @@ ETF_SYNONYMS = {
 }
 
 
-def _cached(key, fn):
+def _cached(key, fn, fail_ttl=30):
+    """成功结果缓存 CACHE_TTL，失败结果(None/空)只缓存 fail_ttl 秒。
+
+    接口偶发抖动时若把 None 缓存 30 分钟，ETF 会长期空白——失败必须短缓存。"""
     now = time.time()
     hit = _CACHE.get(key)
-    if hit and now - hit[0] < CACHE_TTL:
-        return hit[1]
+    if hit:
+        ttl = CACHE_TTL if hit[1] else fail_ttl
+        if now - hit[0] < ttl:
+            return hit[1]
     val = fn()
     _CACHE[key] = (now, val)
     return val
@@ -205,22 +210,25 @@ def search_etf(keywords):
         keywords = [keywords]
     for kw in keywords:
         def fetch(kw=kw):
-            try:
-                r = SESSION.get(
-                    "https://searchapi.eastmoney.com/api/suggest/get",
-                    params={"input": kw, "type": 14, "token": SUGGEST_TOKEN, "count": 15},
-                    headers=HEADERS, timeout=10,
-                )
-                data = (r.json().get("QuotationCodeTable") or {}).get("Data") or []
-                for d in data:
-                    code, name = str(d.get("Code", "")), str(d.get("Name", ""))
-                    if (d.get("Classify") == "Fund" and "ETF" in name.upper()
-                            and code.isdigit() and len(code) == 6):
-                        return (_market_code(code), name)
-                return None
-            except Exception as e:
-                print("eastmoney etf search error %s: %s" % (kw, e))
-                return None
+            last_err = None
+            for _ in range(2):  # 偶发超时/空返回，重试一次
+                try:
+                    r = SESSION.get(
+                        "https://searchapi.eastmoney.com/api/suggest/get",
+                        params={"input": kw, "type": 14, "token": SUGGEST_TOKEN, "count": 15},
+                        headers=HEADERS, timeout=10,
+                    )
+                    data = (r.json().get("QuotationCodeTable") or {}).get("Data") or []
+                    for d in data:
+                        code, name = str(d.get("Code", "")), str(d.get("Name", ""))
+                        if (d.get("Classify") == "Fund" and "ETF" in name.upper()
+                                and code.isdigit() and len(code) == 6):
+                            return (_market_code(code), name)
+                    return None
+                except Exception as e:
+                    last_err = e
+            print("eastmoney etf search error %s: %s" % (kw, last_err))
+            return None
         hit = _cached("etf:" + kw, fetch)
         if hit:
             return hit
