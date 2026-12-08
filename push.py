@@ -42,10 +42,11 @@ def local_files():
 
 
 def blob_sha(path):
-    """用 git hash-object 计算 blob sha，自动应用 autocrlf/.gitattributes 过滤，
-    与远端 tree 的 sha 口径一致（手写 sha1 在 Windows 换行符下会误判）。"""
+    """计算远端 tree 口径的 blob sha。
+    --no-filters 是关键：本脚本 PUT 的是原始字节，若让 git 应用 autocrlf
+    转成 LF 再算，哈希会与远端永远不一致，导致每次全量重推。"""
     full = os.path.join(ROOT, path)
-    r = git("hash-object", "--path=" + path, full)
+    r = git("hash-object", "--no-filters", full)
     return r.stdout.strip()
 
 
