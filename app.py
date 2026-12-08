@@ -10,7 +10,7 @@ from flask import Flask, jsonify, render_template, request
 
 from data_source import get_kline, get_name
 from peers import recommend
-from signals import analyze
+from signals import analyze, macd
 
 app = Flask(__name__)
 
@@ -53,10 +53,7 @@ def api_analyze():
         if "error" in result:
             return jsonify({"error": result["error"]}), 422
 
-        peers = recommend(code, name) if period == "day" else None
-        # 分钟线也给出同类标的，但只取指数和ETF用于对照
-        if peers is None:
-            peers = recommend(code, name)
+        peers = recommend(code, name)
 
         # 持仓盈亏
         holding = None
@@ -82,12 +79,14 @@ def api_analyze():
             crows = get_kline(item, period="day" if period == "day" else "min",
                               count=min(count, 120), minute_scale=scale)
             if crows:
+                # 对照图只需 MACD 曲线，直接算指标即可；
+                # 不要走 analyze()——数据不足30根时它返回 {"error":...}，取 ["macd"] 会 500
                 comparison.append({
                     "code": item,
                     "name": get_name(item),
                     "role": "指数" if item == peers["index_code"] else ("ETF" if item == peers["etf_code"] else "同类"),
                     "rows": crows,
-                    "macd": analyze(crows)["macd"],
+                    "macd": macd([r["close"] for r in crows]),
                 })
 
         return jsonify({
