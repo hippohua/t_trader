@@ -224,6 +224,21 @@
   .battle .bk .val { color:#fff; font-size:15px; font-weight:500; margin-top:3px; }
   .battle .bk.full { grid-column:1/-1; }
   .battle ul { margin:5px 0 0; padding-left:16px; color:var(--txt2); font-size:11px; line-height:1.75; }
+  .gd-settle { margin-top:9px; background:#141920; border:1px solid #2f4a3d; border-radius:4px; padding:10px 12px; }
+  .gd-settle .st { color:#4fd8ae; font-size:12px; font-weight:500; margin-bottom:8px; }
+  .gd-settle .sr { display:flex; align-items:center; gap:7px; margin-bottom:6px; flex-wrap:wrap; }
+  .gd-settle label { color:var(--txt3); font-size:11px; min-width:62px; }
+  .gd-settle input { width:105px; background:#0e1013; border:1px solid var(--bd2); color:#fff;
+    border-radius:3px; padding:4px 7px; font-size:12px; }
+  .gd-settle button { padding:4px 11px; font-size:11px; }
+  .gd-settle .sr2 { color:var(--txt2); font-size:11px; line-height:1.8; margin-top:4px; }
+  .gd-settle .rv { color:var(--txt3); }
+  .gd-settle .rv b { font-weight:500; }
+  .gd-settle .profit { color:#ff6b6d; }
+  .gd-settle .loss { color:#4fd8ae; }
+  .gd-settle .hit-tp { color:#ff6b6d; font-weight:500; }
+  .gd-settle .hit-sl { color:#4fd8ae; font-weight:500; }
+  .gd-settle .hit-time { color:#e8b339; font-weight:500; }
   @media (max-width:1050px){ .guide-layout{grid-template-columns:1fr; height:auto;} .guide-steps{display:flex;flex-wrap:wrap;} }
   .foot { color:var(--txt3); font-size:11px; padding:6px 14px; text-align:center; }
   @media (max-width:1050px){ .grid{grid-template-columns:1fr;} .side{position:static;} .motto{display:none;} }
@@ -435,7 +450,7 @@
   <div class="toolbar">
     <label>代码</label><input type="text" id="gdCode" value="600519" placeholder="如 603228">
     <button id="gdStart">开始引导</button>
-    <span class="hint" style="margin-left:auto">日线定方向 → 60分确认 → 15分找区间 → 5分定点 → 作战卡 · 逐步确认，不跳步</span>
+    <span class="hint" style="margin-left:auto">日线定方向 → 60分确认 → 15分找区间 → 5分定点 → 平仓卡 · 五步走完即平仓</span>
   </div>
   <div class="err" id="gdErr"></div>
   <div class="loading" id="gdLoading">正在分析该周期，请稍候…</div>
@@ -1087,7 +1102,7 @@ document.getElementById('bstBtn').onclick=runBatch;
 /* ---------- 引导做T：四步拆解 + 作战卡 ---------- */
 var _gdStep=0, _gdCtx={}, _gdData={};
 function gdRenderSteps(){
-  var titles=['日线定方向','60分钟确认','15分钟找区间','5分钟定买卖点','生成作战卡'];
+  var titles=['日线定方向','60分钟确认','15分钟找区间','5分钟定买卖点','平仓作战卡'];
   document.getElementById('gdSteps').innerHTML=titles.map(function(t,i){
     var n=i+1, cls=(n===_gdStep?'on':(n<_gdStep?'done':''));
     return '<div class="gstep '+cls+'"><span class="num">'+(n<_gdStep?'✓':n)+'</span><span>'+t+'</span></div>';
@@ -1135,19 +1150,30 @@ function gdRender(){
       var opt=klineOption(r.chart.rows,r.chart.md,r.chart.marks,{macd:true,marks:true});
       if(_gdStep===3&&r.action&&r.action.sell_zone&&r.action.buy_zone){
         var z=r.action;
+        function gdLine(v,color,type,width,text,pos){
+          return {yAxis:v,lineStyle:{color:color,type:type,width:width},
+            label:{show:true,formatter:text,position:pos,color:color,fontSize:10,
+              backgroundColor:'rgba(8,10,13,.82)',padding:[2,4],distance:3}};
+        }
         opt.series[0].markLine={silent:true,symbol:'none',data:[
-          {yAxis:z.sell_zone[0],lineStyle:{color:UP,type:'dashed',width:1},label:{formatter:'高抛 '+z.sell_zone[0],color:UP,fontSize:10}},
-          {yAxis:z.sell_zone[1],lineStyle:{color:UP,type:'dashed',width:1},label:{formatter:'高抛 '+z.sell_zone[1],color:UP,fontSize:10}},
-          {yAxis:z.buy_zone[0],lineStyle:{color:DOWN,type:'dashed',width:1},label:{formatter:'低吸 '+z.buy_zone[0],color:DOWN,fontSize:10}},
-          {yAxis:z.buy_zone[1],lineStyle:{color:DOWN,type:'dashed',width:1},label:{formatter:'低吸 '+z.buy_zone[1],color:DOWN,fontSize:10}}
+          gdLine(z.sell_zone[0],UP,'dashed',1,'高抛 '+z.sell_zone[0],'insideEndTop'),
+          gdLine(z.sell_zone[1],UP,'dashed',1,'高抛 '+z.sell_zone[1],'insideEndTop'),
+          gdLine(z.buy_zone[0],DOWN,'dashed',1,'低吸 '+z.buy_zone[0],'insideEndBottom'),
+          gdLine(z.buy_zone[1],DOWN,'dashed',1,'低吸 '+z.buy_zone[1],'insideEndBottom')
         ]};
+        if(z.plan){
+          opt.series[0].markLine.data.push(
+            gdLine(z.plan.take_profit,'#f5a623','solid',2,'止盈 '+z.plan.take_profit,'insideStartTop'),
+            gdLine(z.plan.stop_loss,'#00c48c','solid',2,'止损 '+z.plan.stop_loss,'insideStartBottom')
+          );
+        }
       }
       charts.gdChart.setOption(opt,true);
       setTimeout(function(){ charts.gdChart.resize(); },50);
     }
   }
   document.getElementById('gdPrev').style.visibility=(_gdStep>1)?'visible':'hidden';
-  document.getElementById('gdNext').textContent=(_gdStep===5)?'完成，重新引导':'确认，下一步 →';
+  document.getElementById('gdNext').textContent=(_gdStep===5)?'平仓完成，重新引导':'确认，下一步 →';
   gdRenderSteps();
 }
 function gdRenderDetail(r){
@@ -1167,7 +1193,15 @@ function gdRenderDetail(r){
     html+='<div class="battle">'+
       '<div class="bk"><div class="lab">低吸区（元）</div><div class="val" style="color:#4fd8ae">'+a.buy_zone[0]+' – '+a.buy_zone[1]+'</div></div>'+
       '<div class="bk"><div class="lab">高抛区（元）</div><div class="val" style="color:#ff9b9d">'+a.sell_zone[0]+' – '+a.sell_zone[1]+'</div></div></div>'+
-      '<div class="hint" style="margin-top:6px">图上虚线已标出四个价位，挂单按这个区间来。</div>';
+      '<div class="hint" style="margin-top:6px">虚线为四个挂单价位，实线为止盈/止损价。</div>';
+    if(a.plan){
+      html+='<div class="battle" style="margin-top:6px">'+
+        '<div class="bk"><div class="lab">止盈平仓</div><div class="val" style="color:#f5a623">'+a.plan.take_profit+'</div></div>'+
+        '<div class="bk"><div class="lab">止损认错</div><div class="val" style="color:#00c48c">'+a.plan.stop_loss+'</div></div>'+
+        '<div class="bk"><div class="lab">计划入场</div><div class="val">'+a.plan.entry+'</div></div>'+
+        '<div class="bk"><div class="lab">盈亏比</div><div class="val">'+a.plan.risk_reward+'</div></div></div>'+
+        '<div class="hint" style="margin-top:5px">止损缓冲 '+a.plan.buffer+' 元（'+esc(a.plan.buffer_basis)+'）</div>';
+    }
   }else if(_gdStep===4){
     html+='<div class="battle">'+
       '<div class="bk"><div class="lab">5分钟状态</div><div class="val">'+esc(a.point)+'</div></div>'+
@@ -1182,10 +1216,61 @@ function gdRenderDetail(r){
       '<div class="bk"><div class="lab">低吸区</div><div class="val" style="color:#4fd8ae">'+(a.buy_zone.length?a.buy_zone[0]+' – '+a.buy_zone[1]:'—')+'</div></div>'+
       '<div class="bk"><div class="lab">高抛区</div><div class="val" style="color:#ff9b9d">'+(a.sell_zone.length?a.sell_zone[0]+' – '+a.sell_zone[1]:'—')+'</div></div>'+
       '<div class="bk full"><div class="lab">执行清单</div><ul>'+a.checklist.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>'+
-      '<div class="bk full"><div class="lab">操作纪律</div><ul>'+a.discipline.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div></div>'+
-      '<div class="hint" style="margin-top:8px;color:#e8b339">'+esc(a.warning)+'。本卡片按规则引擎生成，仅供参考，不构成投资建议。</div>';
+      '<div class="bk full"><div class="lab">操作纪律</div><ul>'+a.discipline.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div></div>';
+    if(a.plan){
+      var p=a.plan;
+      html+='<div class="battle" style="margin-top:8px">'+
+        '<div class="bk"><div class="lab">计划入场</div><div class="val">'+p.entry+'</div></div>'+
+        '<div class="bk"><div class="lab">止盈平仓</div><div class="val" style="color:#f5a623">'+p.take_profit+'</div></div>'+
+        '<div class="bk"><div class="lab">止损认错</div><div class="val" style="color:#00c48c">'+p.stop_loss+'</div></div>'+
+        '<div class="bk"><div class="lab">盈亏比</div><div class="val">'+p.risk_reward+'</div></div></div>'+
+        '<div class="battle" style="margin-top:6px"><div class="bk full"><div class="lab">平仓规则 · 五步走完即平仓</div><ul>'+
+        p.close_rules.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div></div>'+
+        '<div class="gd-settle">'+
+          '<div class="st">平仓结算器 · 填实际成交价，算清这笔T</div>'+
+          '<div class="sr"><label>平仓价</label><input id="gdClosePrice" type="number" step="0.01" placeholder="'+a.current+'">'+
+          '<button onclick="gdFillCurrent()">按现价</button><button onclick="gdSettle()">结算</button></div>'+
+          '<div class="sr"><label>成交股数</label><input id="gdShares" type="number" step="100" min="100" value="1000"></div>'+
+          '<div id="gdSettleResult" class="sr2">填平仓价点「结算」，按佣金万三+印花税千一算净盈亏，并判断是否触发止盈/止损。</div>'+
+        '</div>';
+    }
+    html+='<div class="hint" style="margin-top:8px;color:#e8b339">'+esc(a.warning)+'。本卡片按规则引擎生成，仅供参考，不构成投资建议。</div>';
   }
   box.innerHTML=html;
+}
+function gdFillCurrent(){
+  var r=_gdData[5]; if(!r||!r.action) return;
+  var el=document.getElementById('gdClosePrice'); if(el) el.value=r.action.current;
+}
+function gdSettle(){
+  var r=_gdData[5]; if(!r||!r.action||!r.action.plan) return;
+  var p=r.action.plan;
+  var close=parseFloat(document.getElementById('gdClosePrice').value);
+  var shares=parseInt(document.getElementById('gdShares').value,10)||1000;
+  var out=document.getElementById('gdSettleResult');
+  if(!(close>0)){ out.innerHTML='<span style="color:#e8b339">请输入有效平仓价，或点「按现价」。</span>'; return; }
+  if(shares<100){ shares=100; document.getElementById('gdShares').value=100; }
+  var first=p.close_side==='sell_first';   // 倒T：先卖后买
+  var openPx=p.entry;
+  var buyAmt=(first?close:openPx)*shares;
+  var sellAmt=(first?openPx:close)*shares;
+  var gross=sellAmt-buyAmt;
+  var fee=buyAmt*0.0003+sellAmt*0.0003+sellAmt*0.001;
+  var net=gross-fee, rate=net/(openPx*shares)*100;
+  var hit,cls;
+  if(first){
+    if(close<=p.take_profit){ hit='止盈平仓（买回价达标）'; cls='hit-tp'; }
+    else if(close>=p.stop_loss){ hit='止损平仓（买回价恶化）'; cls='hit-sl'; }
+    else{ hit='主动平仓（未触及止盈止损）'; cls='hit-time'; }
+  }else{
+    if(close>=p.take_profit){ hit='止盈平仓（卖出价达标）'; cls='hit-tp'; }
+    else if(close<=p.stop_loss){ hit='止损平仓（卖出价破位）'; cls='hit-sl'; }
+    else{ hit='主动平仓（未触及止盈止损）'; cls='hit-time'; }
+  }
+  var pc=net>=0?'profit':'loss', sign=net>=0?'+':'';
+  out.innerHTML='触发：<span class="'+cls+'">'+esc(hit)+'</span>　差价 <span class="rv">'+gross.toFixed(2)+'</span> 元　费用 <span class="rv">'+fee.toFixed(2)+'</span> 元　'+
+    '净盈亏 <span class="'+pc+'"><b>'+sign+net.toFixed(2)+' 元（'+sign+rate.toFixed(2)+'%）</b></span>'+
+    '<br><span class="rv">佣金双边万三、印花税卖出千一；买入 '+buyAmt.toFixed(0)+' 元 / 卖出 '+sellAmt.toFixed(0)+' 元。五步走完即平仓，本轮结束。</span>';
 }
 document.getElementById('gdStart').onclick=function(){ _gdStep=0;_gdCtx={};_gdData={};gdFetch(1); };
 document.getElementById('gdNext').onclick=function(){
