@@ -30,8 +30,8 @@ STEP_META = {
         "第三步：在15分钟上找当天的高抛区和低吸区——尖尖找尖尖，把挂单价格框出来。"),
     4: ("5分钟定买卖点", "min5",
         "第四步：切到5分钟看九转数字、尖尖和衰竭，确认当下是不是那个下手点。"),
-    5: ("生成作战卡", "card",
-        "第五步：汇总前四步，生成一张可直接照着执行的作战卡——方向、价位、仓位、纪律。"),
+    5: ("平仓作战卡", "card",
+        "第五步：汇总前四步，算出止盈价、止损价和盈亏比，生成一张平仓作战卡——五步走完即平仓，不留隔夜仓。"),
 }
 
 
@@ -43,6 +43,24 @@ def _safe_analyze(rows):
         return None if "error" in a else a
     except Exception:
         return None
+
+
+def _atr(rows, n=14):
+    """平均真实波幅（ATR），用于定止损缓冲。"""
+    if not rows or len(rows) < 2:
+        return 0.0
+    trs = []
+    for i in range(1, len(rows)):
+        try:
+            h = float(rows[i]["high"])
+            l = float(rows[i]["low"])
+            pc = float(rows[i - 1]["close"])
+            trs.append(max(h - l, abs(h - pc), abs(l - pc)))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not trs:
+        return 0.0
+    return round(sum(trs[-n:]) / min(n, len(trs)), 4)
 
 
 def _chart(rows, a):
@@ -165,6 +183,7 @@ def step3(code, name, rows, ctx1):
         sell_zone = [round(cur * 1.010, 3), round(cur * 1.024, 3)]
 
     direction = ctx1.get("direction", "震荡双向")
+    plan = _close_plan(direction, buy_zone, sell_zone, cur, _atr(rows))
     if direction == "倒T":
         hint = "倒T：先在【高抛区 %.2f–%.2f】卖出底仓，等回落到【低吸区 %.2f–%.2f】买回" % (
             sell_zone[0], sell_zone[1], buy_zone[0], buy_zone[1])
@@ -179,11 +198,12 @@ def step3(code, name, rows, ctx1):
             buy_zone[0], buy_zone[1], sell_zone[0], sell_zone[1], cur, hint),
         "action": {"sell_zone": sell_zone, "buy_zone": buy_zone,
                    "current": round(cur, 3), "direction": direction,
-                   "peak_count": len(tops) + len(bots)},
+                   "peak_count": len(tops) + len(bots), "plan": plan},
         "evidence": ["高抛区取自近15分钟图的 %d 个尖顶，低吸区取自 %d 个尖底" % (len(tops), len(bots))],
         "chart": _chart(rows, a),
         "context": {"sell_zone": sell_zone, "buy_zone": buy_zone,
-                    "current15": round(cur, 3)},
+                    "current15": round(cur, 3), "atr15": _atr(rows),
+                    "plan": plan},
     })
     return out
 
@@ -263,8 +283,48 @@ def step4(code, name, rows, ctx1, ctx3):
     return out
 
 
+def _close_plan(direction, buy_zone, sell_zone, cur, atr):
+    """由日内区间 + 15分钟ATR算出入场/止盈/止损，形成闭环平仓计划。"""
+    if not buy_zone or not sell_zone or not cur:
+        return None
+    buy_mid = (buy_zone[0] + buy_zone[1]) / 2.0
+    sell_mid = (sell_zone[0] + sell_zone[1]) / 2.0
+    # 止损缓冲：0.8倍15分钟ATR，且不小于现价0.5%（防止低波动股止损过近被扫）
+    buf = max((atr or 0) * 0.8, cur * 0.005)
+    if direction == "倒T":
+        entry = round(sell_mid, 3)
+        tp = round(buy_mid, 3)
+        sl = round(sell_zone[1] + buf, 3)
+        side = "sell_first"
+        verb, stop_verb = "买回", "买回止损"
+    else:
+        entry = round(buy_mid, 3)
+        tp = round(sell_mid, 3)
+        sl = round(max(0.01, buy_zone[0] - buf), 3)
+        side = "buy_first"
+        verb, stop_verb = "卖出", "止损卖出"
+    risk = abs(entry - sl)
+    reward = abs(tp - entry)
+    rr = round(reward / risk, 2) if risk > 0 else 0.0
+    return {
+        "close_side": side,
+        "entry": entry,
+        "take_profit": tp,
+        "stop_loss": sl,
+        "risk_reward": rr,
+        "buffer": round(buf, 3),
+        "buffer_basis": "15分钟ATR14×0.8 与现价0.5%取大",
+        "close_rules": [
+            "止盈平仓：触及 %.2f 元立即%s，本轮了结，不贪最后一口" % (tp, verb),
+            "止损平仓：触及 %.2f 元立即%s，认错离场，不扛单不摊薄" % (sl, stop_verb),
+            "时间平仓：五步走完即平仓，14:50 前无条件了结，不留隔夜仓",
+            "价位横盘不动：临近收盘按现价平掉，做T不做成波段",
+        ],
+    }
+
+
 def step5(code, name, ctx):
-    """生成作战卡。"""
+    """生成平仓作战卡：汇总四步 + 止盈止损 + 平仓规则。"""
     out = _base(5, code, name)
     s1, s2, s3, s4 = (ctx.get("step%d" % i, {}) for i in range(1, 5))
 
@@ -277,6 +337,8 @@ def step5(code, name, ctx):
     cur = s3.get("current15", s1.get("last_close", 0))
     side = s4.get("side", "none")
     zone_hit = s4.get("zone_hit", False)
+    plan = s3.get("plan") or _close_plan(
+        direction, buy_zone, sell_zone, cur, s3.get("atr15", 0))
 
     if not confirmed:
         position, warning = "观望 / 最多 1/4 仓", "周期背离，先把风险放第一位"
@@ -294,23 +356,35 @@ def step5(code, name, ctx):
         "高抛区：%.2f – %.2f" % tuple(sell_zone) if sell_zone else "高抛区：未定",
         "5分钟状态：%s（%s）" % (s4.get("point", "—"), "价位已到" if zone_hit else "价位未到，挂单等"),
     ]
+    if plan:
+        first = "先卖后买" if plan["close_side"] == "sell_first" else "先买后卖"
+        checklist.insert(1, "开仓：%.2f 元（%s）" % (plan["entry"], first))
+        checklist.insert(2, "止盈 %.2f ／ 止损 %.2f ／ 盈亏比 %.2f" % (
+            plan["take_profit"], plan["stop_loss"], plan["risk_reward"]))
+        checklist.append("平仓：五步走完即平仓，14:50 前无条件了结")
 
     discipline = list(s1.get("discipline") or [])
     for d in [
         "进出金额要相等，不是股数；差价不够买回就先留着凑数",
         "有差价、够手续费就算成功，不贪",
         "手气不好不要乱动；每次成交都是独立事件",
+        "触及止损立刻认错，不扛单、不补仓摊薄成本",
+        "五步走完即平仓，绝不把做T做成隔夜波段",
     ]:
         if d not in discipline:
             discipline.append(d)
 
+    tail = " ／ 止盈 %.2f ／ 止损 %.2f" % (
+        plan["take_profit"], plan["stop_loss"]) if plan else ""
     out.update({
-        "conclusion": "作战卡已生成：%s ／ 仓位 %s ／ %s" % (direction, position, warning),
+        "conclusion": "平仓作战卡已生成：%s ／ 仓位 %s ／ %s%s" % (
+            direction, position, warning, tail),
         "action": {
             "direction": direction, "position": position, "warning": warning,
             "sell_zone": sell_zone, "buy_zone": buy_zone, "current": cur,
             "side": side, "zone_hit": zone_hit,
-            "checklist": checklist, "discipline": discipline[:8],
+            "checklist": checklist, "discipline": discipline[:10],
+            "plan": plan,
         },
         "context": {},
     })
