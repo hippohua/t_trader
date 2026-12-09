@@ -60,10 +60,72 @@ def get_daily(code, count=120, retries=3):
                     "low": float(item[4]),
                     "volume": float(item[5]),
                 })
-        return result
+        if result:
+            return result
     except Exception as e:
         print("daily error %s: %s" % (code, e))
+    # 腾讯失败（偶发超时/限频）时切换东财前复权日线，再失败切新浪日线
+    rows = get_daily_eastmoney(code, count)
+    if rows:
+        return rows
+    return get_daily_sina(code, count)
+
+
+def get_daily_sina(code, count=120):
+    """新浪日线第三重兜底。scale=240 表示日K，数据不含复权但接口稳定。"""
+    mc = to_market_code(code)
+    try:
+        r = SESSION.get(
+            "https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20_=/CN_MarketDataService.getKLineData",
+            params={"symbol": mc, "scale": 240, "ma": "no", "datalen": str(count)},
+            headers=HEADERS, timeout=15,
+        )
+        m = re.search(r"\(\s*(\[.*\])\s*\)", r.text, re.S)
+        if not m:
+            return []
+        import json as _json
+        items = _json.loads(m.group(1))
+        result = []
+        for it in items:
+            result.append({"date": str(it["day"])[:10], "open": float(it["open"]),
+                           "close": float(it["close"]), "high": float(it["high"]),
+                           "low": float(it["low"]), "volume": float(it["volume"])})
+        return result
+    except Exception as e:
+        print("sina daily error %s: %s" % (code, e))
         return []
+
+
+def get_daily_eastmoney(code, count=120, retries=5):
+    """东财前复权日线兜底。secid: 1=沪市 0=深市/北交所。带退避重试抗限频。"""
+    import time as _time
+    mc = to_market_code(code)
+    secid = ("1." if mc.startswith("sh") else "0.") + mc[2:]
+    for attempt in range(retries):
+        try:
+            r = SESSION.get(
+                "https://push2his.eastmoney.com/api/qt/stock/kline/get",
+                params={"secid": secid, "fields1": "f1,f2,f3,f4,f5",
+                        "fields2": "f51,f52,f53,f54,f55,f56",
+                        "klt": 101, "fqt": 1, "end": "20500101", "lmt": count,
+                        "_": int(_time.time() * 1000)},  # 破缓存，避免限频时命中坏响应
+                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://quote.eastmoney.com/"},
+                timeout=15,
+            )
+            klines = (r.json().get("data") or {}).get("klines") or []
+            result = []
+            for line in klines:
+                p = line.split(",")
+                if len(p) >= 6:
+                    result.append({"date": p[0][:10], "open": float(p[1]), "close": float(p[2]),
+                                   "high": float(p[3]), "low": float(p[4]), "volume": float(p[5])})
+            if result:
+                return result
+        except Exception as e:
+            if attempt == retries - 1:
+                print("eastmoney daily error %s: %s" % (code, e))
+        _time.sleep(0.3 * (attempt + 1))  # 退避
+    return []
 
 
 def get_minute(code, scale=5, datalen=300):
