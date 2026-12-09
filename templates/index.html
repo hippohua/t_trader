@@ -163,6 +163,18 @@
   .bt-metric span { color:var(--txt2); } .bt-metric b { font-weight:600; }
   .bt-chart { height:340px; }
   @media (max-width:1050px){ .bt-grid{grid-template-columns:1fr;} .bt-cmp{grid-template-columns:1fr 1fr;} }
+
+  /* 批量统计 */
+  .bst-grid { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:8px; align-items:start; }
+  .bst-chart { height:300px; }
+  .bst-verdict { font-size:11px; line-height:1.8; color:var(--txt2); padding:8px 10px;
+    background:#1a1d24; border:1px solid var(--bd2); border-radius:3px; }
+  .bst-sig { font-size:11px; line-height:1.9; }
+  .bst-sig .pass { color:#4fd8ae; } .bst-sig .fail { color:var(--txt3); }
+  .bst-bar { height:7px; background:#23262c; border-radius:4px; overflow:hidden; margin-top:4px; }
+  .bst-bar i { display:block; height:100%; background:var(--blue); }
+  .bst-bar i.warn { background:#e8b339; }
+  @media (max-width:1050px){ .bst-grid{grid-template-columns:1fr;} }
   .foot { color:var(--txt3); font-size:11px; padding:6px 14px; text-align:center; }
   @media (max-width:1050px){ .grid{grid-template-columns:1fr;} .side{position:static;} .motto{display:none;} }
 </style>
@@ -176,6 +188,7 @@
       <span class="m on" data-w="analyze">个股分析</span>
       <span class="m" data-w="scan">全市场选股</span>
       <span class="m" data-w="backtest">策略回测</span>
+      <span class="m" data-w="batch">批量统计</span>
     </div>
     <div class="tabs" id="tabs">
       <span class="tab on" data-p="day">日线</span>
@@ -314,6 +327,56 @@
     </div>
   </div>
   <div id="btEmpty" style="padding:40px;text-align:center;color:var(--txt3)">设置参数后点击「开始回测」，对比做T规则引擎与徐翔八诀的历史表现</div>
+</div>
+
+<!-- ============ 批量统计 ============ -->
+<div class="ws-batch" id="wsBatch" style="display:none; padding:8px;">
+  <div class="toolbar">
+    <label>股票池</label>
+    <select id="bstSource">
+      <option value="history">我分析过的股票</option>
+      <option value="market">全市场活跃池</option>
+      <option value="custom">自定义代码</option>
+    </select>
+    <select id="bstPool" style="display:none">
+      <option value="50">成交额前50</option><option value="100" selected>前100</option>
+      <option value="200">前200</option><option value="400">前400</option>
+    </select>
+    <input type="text" id="bstCodes" placeholder="如 600519,000858,300750" style="width:250px;display:none">
+    <label>历史K线</label>
+    <select id="bstCount"><option value="120">120根(约半年)</option><option value="180" selected>180根(约9个月)</option><option value="250">250根(约1年)</option><option value="300">300根(约15个月)</option></select>
+    <label>初始资金</label><input type="number" id="bstCash" value="1000000" min="10000" step="10000" style="width:110px">
+    <label>冷却天数</label><input type="number" id="bstCool" value="5" min="0" max="30" style="width:56px">
+    <button id="bstBtn">开始批量统计</button>
+    <span class="hint" style="margin-left:auto">样本越多越有统计意义 · 结果缓存30分钟</span>
+  </div>
+  <div class="err" id="bstErr"></div>
+  <div class="loading" id="bstLoading">正在逐票回测并汇总统计，几十只票约需十几秒，请稍候…</div>
+  <div id="bstEmpty" style="padding:40px;text-align:center;color:var(--txt3)">选择股票池后点击「开始批量统计」，从单票个案走向策略层面的统计验证</div>
+  <div id="bstResult" style="display:none">
+    <div class="stat-row" id="bstStats"></div>
+    <div class="bst-grid">
+      <div>
+        <div class="card"><div class="chead"><span class="ttl">收益分布对比</span></div><div class="pad"><div id="bstChart" class="bst-chart"></div></div></div>
+        <div class="card" style="margin-top:8px"><div class="chead"><span class="ttl">徐翔八诀 · 相位前瞻归因</span><span class="spacer"></span><span class="hint">相位出现后买入并持有N日的实际收益</span></div><div class="pad" style="max-height:280px;overflow:auto">
+          <table id="bstPhase"><thead><tr><th>相位</th><th>样本数</th><th>5日平均</th><th>5日胜率</th><th>10日平均</th><th>10日胜率</th><th>p值</th></tr></thead><tbody></tbody></table>
+        </div></div>
+        <div class="card" style="margin-top:8px"><div class="chead"><span class="ttl">个股明细</span><span class="spacer"></span><span class="hint">点击代码查看个股分析 · 点表头排序</span></div><div class="pad" style="max-height:360px;overflow:auto">
+          <table id="bstTable"><thead><tr>
+            <th data-sort="code">代码</th><th data-sort="name">名称</th><th data-sort="phase">当前相位</th>
+            <th data-sort="o_ret">做T收益%</th><th data-sort="o_exc">做T超额%</th><th data-sort="x_ret">八诀收益%</th>
+            <th data-sort="x_exc">八诀超额%</th><th data-sort="bh">买入持有%</th>
+            <th data-sort="o_trades">交易数(T/八)</th><th data-sort="o_mdd">回撤%(T/八)</th>
+          </tr></thead><tbody></tbody></table>
+        </div></div>
+      </div>
+      <div>
+        <div class="card"><div class="chead"><span class="ttl">绩效汇总（样本均值）</span></div><div class="pad" id="bstMetrics"></div></div>
+        <div class="card" style="margin-top:8px"><div class="chead"><span class="ttl">统计显著性</span></div><div class="pad"><div class="bst-sig" id="bstSig"></div></div></div>
+        <div class="card" style="margin-top:8px"><div class="chead"><span class="ttl">结论与说明</span></div><div class="pad"><div class="bst-verdict" id="bstVerdict"></div></div></div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div class="foot">规则引擎，非预测模型 · 所有信号仅供参考，不构成投资建议</div>
@@ -665,7 +728,7 @@ Array.prototype.forEach.call(document.querySelectorAll('#tabs .tab'),function(t)
 function switchWorkspace(name){
   Array.prototype.forEach.call(document.querySelectorAll('#modes .m'),function(m){
     m.classList.toggle('on',m.getAttribute('data-w')===name); });
-  ['analyze','scan','backtest'].forEach(function(w){
+  ['analyze','scan','backtest','batch'].forEach(function(w){
     Array.prototype.forEach.call(document.querySelectorAll('.ws-'+w),function(el){
       if(w!=='analyze'){ el.style.display = (name===w)?'':'none'; return; }
       // 分析模式：结果类元素仅在已有结果时显示，其余(bar2/chips)始终显示
@@ -680,6 +743,7 @@ function switchWorkspace(name){
   });
   window._mode=name;
   if(name==='backtest' && charts.btChart) setTimeout(function(){ charts.btChart.resize(); },50);
+  if(name==='batch' && charts.bstChart) setTimeout(function(){ charts.bstChart.resize(); },50);
 }
 Array.prototype.forEach.call(document.querySelectorAll('#modes .m'),function(m){
   m.onclick=function(){ switchWorkspace(m.getAttribute('data-w')); };
@@ -798,6 +862,145 @@ function renderBacktest(r){
 }
 document.getElementById('btBtn').onclick=runBacktest;
 document.getElementById('btCode').addEventListener('keydown',function(e){ if(e.key==='Enter') runBacktest(); });
+
+/* ---------- 批量统计 ---------- */
+document.getElementById('bstSource').onchange=function(){
+  var s=this.value;
+  document.getElementById('bstPool').style.display=(s==='market')?'':'none';
+  document.getElementById('bstCodes').style.display=(s==='custom')?'':'none';
+};
+function runBatch(){
+  var src=document.getElementById('bstSource').value;
+  var codes='';
+  if(src==='history'){
+    codes=loadHist().map(function(x){return x.code;}).join(',');
+    if(!codes){ alert('还没有分析过的股票。请先分析几只个股，或改用全市场/自定义股票池'); return; }
+  }else if(src==='custom'){
+    codes=document.getElementById('bstCodes').value.trim();
+    if(!codes){ alert('请输入股票代码，多个用逗号分隔'); return; }
+  }
+  var btn=document.getElementById('bstBtn'); btn.disabled=true; btn.textContent='统计中…';
+  document.getElementById('bstErr').style.display='none';
+  document.getElementById('bstLoading').style.display='block';
+  document.getElementById('bstEmpty').style.display='none';
+  var payload={codes:codes, pool:(src==='market'?document.getElementById('bstPool').value:0),
+    count:document.getElementById('bstCount').value,
+    cash:document.getElementById('bstCash').value,
+    cooldown:document.getElementById('bstCool').value};
+  var xhr=new XMLHttpRequest(); xhr.open('POST','/api/batch_backtest',true);
+  xhr.setRequestHeader('Content-Type','application/json');
+  xhr.onreadystatechange=function(){
+    if(xhr.readyState!==4) return;
+    btn.disabled=false; btn.textContent='开始批量统计';
+    document.getElementById('bstLoading').style.display='none';
+    var res; try{ res=JSON.parse(xhr.responseText); }catch(e){ res={error:'响应解析失败'}; }
+    if(res.error){
+      var e=document.getElementById('bstErr'); e.textContent=res.error; e.style.display='block';
+      document.getElementById('bstEmpty').style.display=''; return;
+    }
+    renderBatch(res);
+  };
+  xhr.send(JSON.stringify(payload));
+}
+function sigP(p,base){
+  if(p==null) return '<span class="fail">样本不足</span>';
+  var ok=p<0.05, good=ok&&base>0;
+  return '<span class="'+(good?'pass':'fail')+'">p='+p+(good?'（显著为正）':ok?'（显著为负）':'（不显著）')+'</span>';
+}
+function renderBatch(r){
+  document.getElementById('bstEmpty').style.display='none';
+  document.getElementById('bstResult').style.display='block';
+  var a=r.stats.original, b=r.stats.xuxiang;
+  var srcName={history:'历史分析',market:'全市场活跃池',fallback:'内置示例池',custom:'自定义'}[r.source]||r.source;
+  document.getElementById('bstStats').innerHTML=
+    '<div class="stat"><div class="v">'+r.sample_count+'</div><div class="l">有效样本（'+esc(srcName)+'）</div></div>'+
+    '<div class="stat"><div class="v">'+(r.failed_count||0)+'</div><div class="l">失败/数据不足</div></div>'+
+    '<div class="stat"><div class="v '+(a.avg_excess>=0?'red':'green')+'">'+fmtPct(a.avg_excess)+'</div><div class="l">做T引擎平均超额</div></div>'+
+    '<div class="stat"><div class="v '+(b.avg_excess>=0?'red':'green')+'">'+fmtPct(b.avg_excess)+'</div><div class="l">徐翔八诀平均超额</div></div>'+
+    '<div class="stat"><div class="v">'+a.win_vs_bh+'% / '+b.win_vs_bh+'%</div><div class="l">跑赢基准占比（T / 八）</div></div>'+
+    '<div class="stat"><div class="v">'+r.elapsed+'s'+(r.cache_hit?' · 缓存':'')+'</div><div class="l">耗时</div></div>';
+
+  // 收益分位数分布图
+  if(!charts.bstChart) charts.bstChart=echarts.init(document.getElementById('bstChart'),null,{renderer:'canvas'});
+  var qs=['p10','p25','p50','p75','p90'];
+  charts.bstChart.setOption({
+    backgroundColor:'transparent',
+    tooltip:{trigger:'axis'},
+    legend:{data:['做T规则引擎','徐翔八诀'],textStyle:{color:'#8b939f'},top:0},
+    grid:{left:56,right:18,top:30,bottom:28},
+    xAxis:{type:'category',data:qs.map(function(q){return 'P'+q.slice(1);}),axisLine:{lineStyle:{color:'#323842'}},axisLabel:{color:'#8b939f'}},
+    yAxis:{type:'value',name:'收益率%',axisLine:{lineStyle:{color:'#323842'}},axisLabel:{color:'#8b939f'},splitLine:{lineStyle:{color:'#23262c'}}},
+    series:[
+      {name:'做T规则引擎',type:'bar',data:qs.map(function(q){return a.return_quantiles[q];}),itemStyle:{color:'#4f9cf9'}},
+      {name:'徐翔八诀',type:'bar',data:qs.map(function(q){return b.return_quantiles[q];}),itemStyle:{color:'#e8b339'}}
+    ]
+  },true);
+
+  // 绩效汇总
+  var mrows=[['平均收益','avg_return','%'],['中位收益','median_return','%'],['平均超额','avg_excess','%'],
+    ['中位超额','median_excess','%'],['平均最大回撤','avg_mdd','%'],['平均交易次数','avg_trades',''],
+    ['平均胜率','avg_winrate','%'],['平均盈亏比','avg_plratio','']];
+  document.getElementById('bstMetrics').innerHTML=mrows.map(function(x){
+    var av=a[x[1]],bv=b[x[1]];
+    var f=function(v){return x[2]==='%'?fmtPct(v):v;};
+    var c=function(v){return x[2]==='%'?(v>=0?'red':'green'):'';};
+    return '<div class="bt-metric"><span>'+x[0]+'</span><b><span class="'+c(av)+'">'+f(av)+'</span>'+
+      ' <span style="color:var(--txt3)">/</span> <span class="'+c(bv)+'">'+f(bv)+'</span></b></div>';
+  }).join('')+'<div class="hint" style="margin-top:6px">左=做T规则引擎，右=徐翔八诀；均值受极端值影响，请同时看中位数与分布图。</div>';
+
+  // 显著性
+  var cmp=r.compare;
+  document.getElementById('bstSig').innerHTML=
+    '<div>做T引擎超额 t='+a.t_stat+' '+sigP(a.p_value,a.avg_excess)+'</div>'+
+    '<div>徐翔八诀超额 t='+b.t_stat+' '+sigP(b.p_value,b.avg_excess)+'</div>'+
+    '<div>符号检验（超额为正）：'+a.sign_pos+'/'+a.n+'，p='+a.sign_p+' ／ '+b.sign_pos+'/'+b.n+'，p='+b.sign_p+'</div>'+
+    '<div>两策略对比：引擎胜 '+cmp.a_wins+' / 八诀胜 '+cmp.b_wins+' / 持平 '+cmp.ties+
+      '，平均差 '+fmtPct(cmp.avg_diff)+'，'+sigP(cmp.p_value,cmp.avg_diff)+'</div>'+
+    '<div class="hint">t 检验为配对样本双尾检验，H0：超额收益均值=0；p&lt;0.05 才认为差异不太可能由偶然造成。</div>';
+  document.getElementById('bstVerdict').textContent=r.verdict;
+
+  // 相位归因
+  var ph=r.phase_stats||{}, phKeys=Object.keys(ph);
+  document.querySelector('#bstPhase tbody').innerHTML=phKeys.length?phKeys.map(function(p){
+    var x=ph[p];
+    return '<tr><td>'+esc(p)+'</td><td>'+x.samples+'</td><td class="'+(x.avg_5d>=0?'red':'green')+'">'+fmtPct(x.avg_5d)+'</td>'+
+      '<td>'+x.win_5d+'%</td><td class="'+(x.avg_10d>=0?'red':'green')+'">'+(x.avg_10d==null?'—':fmtPct(x.avg_10d))+'</td>'+
+      '<td>'+(x.win_10d==null?'—':x.win_10d+'%')+'</td><td>'+(x.p_value==null?'—':x.p_value)+'</td></tr>';
+  }).join(''):'<tr><td colspan="7" style="text-align:center;color:var(--txt3);padding:16px">无足够相位样本</td></tr>';
+
+  window._bstRecords=r.records||[]; renderBstTable();
+  if(r.failed&&r.failed.length) document.getElementById('bstErr').textContent='以下标的取数失败已跳过：'+r.failed.join('、');
+  if(r.failed&&r.failed.length) document.getElementById('bstErr').style.display='block';
+}
+window._bstRecords=[]; var _bstSort={key:'o_exc',dir:-1};
+function renderBstTable(){
+  var rows=_bstRecords.slice().sort(function(a,b){
+    var x=a[_bstSort.key],y=b[_bstSort.key];
+    if(typeof x==='number'&&typeof y==='number') return (x-y)*_bstSort.dir;
+    return String(x).localeCompare(String(y),'zh')*_bstSort.dir;
+  });
+  document.querySelector('#bstTable tbody').innerHTML=rows.length?rows.map(function(x){
+    return '<tr><td><span class="pk" data-code="'+x.code+'">'+x.code+'</span></td><td>'+esc(x.name)+'</td>'+
+      '<td><span class="phase-pill '+phaseCls(x.phase)+'">'+esc(x.phase)+'</span></td>'+
+      '<td class="'+(x.o_ret>=0?'red':'green')+'">'+fmtPct(x.o_ret)+'</td>'+
+      '<td class="'+(x.o_exc>=0?'red':'green')+'">'+fmtPct(x.o_exc)+'</td>'+
+      '<td class="'+(x.x_ret>=0?'red':'green')+'">'+fmtPct(x.x_ret)+'</td>'+
+      '<td class="'+(x.x_exc>=0?'red':'green')+'">'+fmtPct(x.x_exc)+'</td>'+
+      '<td class="'+(x.bh>=0?'red':'green')+'">'+fmtPct(x.bh)+'</td>'+
+      '<td>'+x.o_trades+' / '+x.x_trades+'</td><td>'+x.o_mdd+' / '+x.x_mdd+'</td></tr>';
+  }).join(''):'<tr><td colspan="10" style="text-align:center;color:var(--txt3);padding:16px">无明细数据</td></tr>';
+  Array.prototype.forEach.call(document.querySelectorAll('#bstTable tbody .pk'),function(el){
+    el.onclick=function(){ document.getElementById('code').value=el.getAttribute('data-code'); switchWorkspace('analyze'); runAnalyze(); };
+  });
+}
+Array.prototype.forEach.call(document.querySelectorAll('#bstTable th[data-sort]'),function(th){
+  th.onclick=function(){
+    var k=this.getAttribute('data-sort');
+    _bstSort.dir=(_bstSort.key===k)?-_bstSort.dir:-1;
+    _bstSort.key=k; renderBstTable();
+  };
+});
+document.getElementById('bstBtn').onclick=runBatch;
 
 window.onresize=function(){ for(var k in charts){ charts[k].resize(); } };
 renderHist();
