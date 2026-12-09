@@ -50,7 +50,7 @@ def _signal_xuxiang(day):
     return 0
 
 
-def _run_strategy(dates, opens, closes, daily, signal_fn, init_cash, cooldown, label):
+def _run_strategy(dates, opens, closes, daily, signal_fn, init_cash, cooldown, label, detail=True):
     """通用交易模拟：信号在第i根收盘产生，第i+1根开盘成交。"""
     cash = init_cash
     shares = 0
@@ -103,11 +103,11 @@ def _run_strategy(dates, opens, closes, daily, signal_fn, init_cash, cooldown, l
                        "pnl_pct": round((px / entry_price - 1) * 100, 2), "reason": "回测结束平仓"})
         equity[-1] = round(cash, 2)
 
-    return _metrics(equity, trades, dates, init_cash, closes, label)
+    return _metrics(equity, trades, dates, init_cash, closes, label, detail)
 
 
-def _metrics(equity, trades, dates, init_cash, closes, label):
-    """计算绩效指标。"""
+def _metrics(equity, trades, dates, init_cash, closes, label, detail=True):
+    """计算绩效指标。detail=False 时去掉净值曲线与交易明细（批量统计用）。"""
     final = equity[-1]
     ret = (final / init_cash - 1) * 100
 
@@ -136,7 +136,7 @@ def _metrics(equity, trades, dates, init_cash, closes, label):
     bh_equity = [round(init_cash * closes[i] / closes[0], 2) for i in range(len(closes))]
     bh_ret = (bh_equity[-1] / init_cash - 1) * 100
 
-    return {
+    out = {
         "label": label,
         "final_equity": round(final, 2),
         "total_return": round(ret, 2),
@@ -149,17 +149,18 @@ def _metrics(equity, trades, dates, init_cash, closes, label):
         "pl_ratio": round(pl_ratio, 2),
         "buy_hold_return": round(bh_ret, 2),
         "excess_return": round(ret - bh_ret, 2),
-        "equity_curve": equity,
-        "bh_curve": bh_equity,
-        "trades": trades,
     }
+    if detail:
+        out.update({"equity_curve": equity, "bh_curve": bh_equity, "trades": trades})
+    return out
 
 
-def run(code, rows, init_cash=1000000, cooldown=5, min_bars=30):
+def run(code, rows, init_cash=1000000, cooldown=5, min_bars=30, detail=True):
     """主入口：对给定K线跑双策略回测。
 
     rows: 完整K线数组（建议≥120根，越多越有统计意义）
-    返回两套策略绩效 + 共用信号明细。
+    detail=False: 批量统计用——不返回净值曲线与交易明细，额外输出逐日相位序列
+                  供相位归因分析；单次请求响应体积大幅缩小。
     """
     if not rows or len(rows) < min_bars + 5:
         return {"error": "K线数量不足，至少需要 %d 根" % (min_bars + 5)}
@@ -170,6 +171,7 @@ def run(code, rows, init_cash=1000000, cooldown=5, min_bars=30):
 
     # 逐日滚动计算信号（严格无前视：第 i 根只用 rows[:i+1]）
     daily = [None] * min_bars
+    phase_seq = [None] * min_bars
     signals_log = []
     for i in range(min_bars, len(rows)):
         try:
@@ -179,6 +181,7 @@ def run(code, rows, init_cash=1000000, cooldown=5, min_bars=30):
         except Exception:
             day = None
         daily.append(day)
+        phase_seq.append(day["xuxiang"]["phase"] if day else None)
         if day:
             sa, sx = _signal_original(day), _signal_xuxiang(day)
             if sa or sx:
@@ -188,9 +191,9 @@ def run(code, rows, init_cash=1000000, cooldown=5, min_bars=30):
                                     "phase": day["xuxiang"]["phase"]})
 
     a = _run_strategy(dates, opens, closes, daily, _signal_original,
-                      init_cash, cooldown, "做T规则引擎")
+                      init_cash, cooldown, "做T规则引擎", detail)
     b = _run_strategy(dates, opens, closes, daily, _signal_xuxiang,
-                      init_cash, cooldown, "徐翔八诀")
+                      init_cash, cooldown, "徐翔八诀", detail)
 
     # 本金不足一手的提示（避免静默零交易让用户误以为策略无效）
     warn = ""
@@ -200,7 +203,7 @@ def run(code, rows, init_cash=1000000, cooldown=5, min_bars=30):
     elif a["trade_count"] == 0 and b["trade_count"] == 0:
         warn = "两套策略均未产生成交，可尝试延长回测区间或调整冷却天数。"
 
-    return {
+    out = {
         "code": code,
         "bars": len(rows),
         "start": dates[0],
@@ -214,6 +217,9 @@ def run(code, rows, init_cash=1000000, cooldown=5, min_bars=30):
         "warning": warn,
         "note": "日线级别波段模拟，非日内做T。信号T日收盘生成、T+1开盘成交，已计佣金万三与印花税千一。",
     }
+    if not detail:
+        out["phase_seq"] = phase_seq  # 相位归因用；单次回测不输出以免响应过大
+    return out
 
 
 if __name__ == "__main__":
