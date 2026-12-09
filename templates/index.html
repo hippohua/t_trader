@@ -62,11 +62,17 @@
   .loading { display:none; padding:9px 14px; color:var(--accent); background:#1a1710; }
   .err { display:none; padding:9px 14px; color:#ff8080; background:#2a1416; border-bottom:1px solid #4a2226; }
 
-  /* 主栅格 */
-  .grid { display:grid; grid-template-columns:minmax(0,1fr) 322px; gap:8px; padding:8px; align-items:start; }
-  .main,.side { display:flex; flex-direction:column; gap:8px; min-width:0; }
-  .side { position:sticky; top:104px; }
-  .card { background:var(--panel); border:1px solid var(--bd); border-radius:4px; overflow:hidden; }
+  /* 主栅格：左右两栏各自独立滚动，方便一边看指引一边对照K线 */
+  .grid { display:grid; grid-template-columns:minmax(0,1fr) 322px; gap:8px; padding:8px;
+    height:calc(100vh - 152px); min-height:420px; align-items:stretch; }
+  .main,.side { display:flex; flex-direction:column; gap:8px; min-width:0;
+    height:100%; overflow-y:auto; overflow-x:hidden; padding-right:3px;
+    scrollbar-width:thin; scrollbar-color:var(--bd2) transparent; }
+  .main::-webkit-scrollbar,.side::-webkit-scrollbar { width:7px; }
+  .main::-webkit-scrollbar-thumb,.side::-webkit-scrollbar-thumb { background:var(--bd2); border-radius:4px; }
+  .main::-webkit-scrollbar-track,.side::-webkit-scrollbar-track { background:transparent; }
+  .side { position:static; }
+  .card { background:var(--panel); border:1px solid var(--bd); border-radius:4px; overflow:hidden; flex-shrink:0; }
   .chead { display:flex; align-items:center; gap:10px; padding:6px 10px; background:#181b20;
     border-bottom:1px solid var(--bd); min-height:30px; }
   .chead .ttl { color:#fff; font-weight:500; white-space:nowrap; }
@@ -74,10 +80,12 @@
   .ma-legend { display:flex; gap:9px; font-size:11px; flex-wrap:wrap; }
   .ma-legend span { white-space:nowrap; }
 
-  /* 主图：左侧信息栏 + 图表 */
-  .cbody { display:grid; grid-template-columns:116px minmax(0,1fr); }
-  .quoteinfo { background:#0e1013; border-right:1px solid var(--bd); padding:6px 8px;
-    display:flex; flex-direction:column; gap:2px; font-size:11px; }
+  /* 主图：行情明细浮在K线图上，不占布局宽度——主图与其他对照图同宽 */
+  .cbody { position:relative; }
+  .quoteinfo { position:absolute; top:10px; left:54px; z-index:6; min-width:124px;
+    background:rgba(10,12,15,.93); border:1px solid var(--bd2); border-radius:3px;
+    padding:6px 8px; display:flex; flex-direction:column; gap:2px; font-size:11px;
+    pointer-events:none; }
   .qi { display:flex; justify-content:space-between; gap:6px; }
   .qi span { color:var(--txt3); }
   .qi b { font-weight:500; color:var(--txt); }
