@@ -14,6 +14,7 @@ from signals import analyze, macd
 from scanner import scan as scan_market
 from backtest import run as run_backtest
 from batch_backtest import cached_batch_run, resolve_codes
+from guide import run_step as run_guide_step
 
 app = Flask(__name__)
 
@@ -177,6 +178,27 @@ def api_batch_backtest():
     except Exception as e:
         traceback.print_exc()
         return jsonify({"error": "批量回测失败: %s" % e}), 500
+
+
+@app.route("/api/guide", methods=["POST"])
+def api_guide():
+    """引导式做T：按步返回日线→60分→15分→5分→作战卡。"""
+    try:
+        data = request.get_json(force=True) or {}
+        code = str(data.get("code", "")).strip()
+        if not code:
+            return jsonify({"error": "请输入股票代码"}), 400
+        step = min(max(int(data.get("step", 1)), 1), 5)
+        ctx = data.get("context") or {}
+        if not isinstance(ctx, dict):
+            ctx = {}
+        r = run_guide_step(step, code, get_name(code), ctx)
+        if "error" in r:
+            return jsonify(r), 422
+        return jsonify(r)
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"error": "引导分析失败: %s" % e}), 500
 
 
 if __name__ == "__main__":
