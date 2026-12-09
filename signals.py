@@ -256,8 +256,11 @@ def check_exhaustion(rows, md, peaks):
 
 
 # ---------- 5. 多点共振 + 买卖点 ----------
-def build_advice(rows, md, trend, turns, peaks, duosuo, exhaustion):
-    """按方法论打分，输出买卖点、依据、操作纪律。"""
+def build_advice(rows, md, trend, turns, peaks, duosuo, exhaustion, xx=None):
+    """按方法论打分，输出买卖点、依据、操作纪律。
+
+    xx: 徐翔八诀研判结果（可选），净分以有限权重并入，结论写入依据与纪律。
+    """
     score = 0
     evidences = []
     n = len(rows)
@@ -308,6 +311,26 @@ def build_advice(rows, md, trend, turns, peaks, duosuo, exhaustion):
         score -= 1
         evidences.append("MACD 绿柱开始收敛，跌势趋缓")
 
+    # 徐翔八诀：控盘周期研判，净分有限权重并入（±2封顶）
+    if xx and xx.get("available"):
+        score += xx["net"]
+        if xx["net"] != 0:
+            evidences.append("【徐翔八诀·%s】%s（%s）" % (
+                xx["phase"], xx["phase_desc"], xx["summary"].split("，")[0]))
+        # 只把最强的卖出/买入诀写入依据，避免刷屏
+        fired = [x for x in xx["rules"] if x["triggered"] and x["score"] != 0]
+        fired.sort(key=lambda x: abs(x["score"]), reverse=True)
+        for x in fired[:2]:
+            evidences.append("  └ 第%d诀「%s」：%s" % (x["id"], x["name"], x["evidence"]))
+
+        # 风控否决：风控相位 + 存在强卖出诀(score≥2)时，即使净分被左侧买入诀抵消，
+        # 也不得给出买入倾向。做T顺势低吸没错，但放量下杀/高位追买正是八诀要拦的陷阱。
+        risk_phase = xx["phase"] in ("情绪顶", "派发", "派发警惕", "风险", "诱多")
+        strong_sell = any(x["triggered"] and x["score"] >= 2 for x in xx["rules"])
+        if risk_phase and strong_sell and score <= 0:
+            score = 1
+            evidences.append("【风控覆盖】八诀判定【%s】且有强卖出信号，否决买入倾向——先控风险" % xx["phase"])
+
     # 决策
     if score >= 3:
         action = "倒T卖出"
@@ -339,6 +362,22 @@ def build_advice(rows, md, trend, turns, peaks, duosuo, exhaustion):
     else:
         discipline.insert(0, "当前为上行势：可持有不动或做正T，回撤控利润")
 
+    # 徐翔八诀的相位纪律（置于纪律首位，控盘周期优先于趋势）
+    if xx and xx.get("available"):
+        phase_rule = {
+            "情绪顶": "人声鼎沸处该走就走，别赚最后一个铜板",
+            "派发": "连续大涨已在派发，吃到六七成先下桌",
+            "派发警惕": "竖起的大阳线不追，追涨必设回撤止盈",
+            "诱多": "冲高封不住不追，等回落站稳再考虑",
+            "风险": "放量下杀是真跌，先撤保本金再找机会",
+            "洗盘": "无量急跌是洗盘，拿住筹码不被吓出去",
+            "拉升前": "连续小涨别嫌慢，拿住等加速，别交出筹码",
+            "吸筹": "横盘磨叽是收筹码处，可低吸但需耐心",
+            "建仓": "深坑麻木处可低吸建仓，但需分批不重仓",
+        }.get(xx["phase"])
+        if phase_rule:
+            discipline.insert(0, "【徐翔八诀·%s】%s" % (xx["phase"], phase_rule))
+
     return {
         "action": action,
         "strength": strength,
@@ -357,6 +396,7 @@ def analyze(rows):
     """主入口：输入K线数组，输出全部分析结果。"""
     if not rows or len(rows) < 30:
         return {"error": "K线数量不足30根，无法计算信号"}
+    from xuxiang import evaluate as xx_evaluate
     closes = [r["close"] for r in rows]
     md = macd(closes)
     turns = nine_turns(rows)
@@ -364,7 +404,8 @@ def analyze(rows):
     duosuo = find_duosuo(rows)
     trend = judge_trend(rows, md)
     exhaustion = check_exhaustion(rows, md, peaks)
-    advice = build_advice(rows, md, trend, turns, peaks, duosuo, exhaustion)
+    xx = xx_evaluate(rows)
+    advice = build_advice(rows, md, trend, turns, peaks, duosuo, exhaustion, xx)
     return {
         "macd": md,
         "turns": turns,
@@ -373,5 +414,6 @@ def analyze(rows):
         "duosuo": duosuo,
         "trend": trend,
         "exhaustion": exhaustion,
+        "xuxiang": xx,
         "advice": advice,
     }
