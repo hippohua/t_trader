@@ -183,6 +183,48 @@
   .bst-bar i { display:block; height:100%; background:var(--blue); }
   .bst-bar i.warn { background:#e8b339; }
   @media (max-width:1050px){ .bst-grid{grid-template-columns:1fr;} }
+
+  /* 引导做T */
+  .guide-layout { display:grid; grid-template-columns:186px minmax(0,1fr); gap:8px;
+    height:calc(100vh - 152px); min-height:420px; }
+  .guide-steps { background:var(--panel); border:1px solid var(--bd); border-radius:4px;
+    padding:10px 8px; overflow-y:auto; }
+  .gstep { display:flex; align-items:center; gap:9px; padding:10px 8px; margin-bottom:3px;
+    border-radius:4px; color:var(--txt3); font-size:12px; }
+  .gstep .num { width:23px; height:23px; flex-shrink:0; border-radius:50%; border:1px solid var(--bd2);
+    display:flex; align-items:center; justify-content:center; font-size:11px; }
+  .gstep.on { background:#243044; color:#fff; font-weight:500; }
+  .gstep.on .num { background:var(--blue); border-color:var(--blue); color:#fff; }
+  .gstep.done { color:var(--txt2); }
+  .gstep.done .num { background:#12332a; border-color:#2a6b56; color:#4fd8ae; }
+  .guide-main { overflow-y:auto; min-width:0; }
+  .guide-card { background:var(--panel); border:1px solid var(--bd); border-radius:4px; }
+  .guide-head { display:flex; align-items:center; gap:12px; padding:9px 14px;
+    background:#181b20; border-bottom:1px solid var(--bd); }
+  .guide-head .no { color:var(--blue); font-weight:500; }
+  .guide-head .ttl { color:#fff; font-size:14px; font-weight:500; }
+  .guide-instruction { padding:11px 14px; color:var(--txt2); font-size:12px; line-height:1.75;
+    border-bottom:1px solid var(--bd); }
+  .guide-conclusion { padding:12px 14px; font-size:14px; color:#fff; background:#181b20;
+    border-left:3px solid var(--blue); line-height:1.7; }
+  .guide-conclusion.warn { border-left-color:#e8b339; }
+  .guide-detail { padding:10px 14px; }
+  .guide-chart { height:370px; padding:0 8px 8px; }
+  .guide-actions { display:flex; justify-content:flex-end; gap:8px; padding:10px 14px;
+    border-top:1px solid var(--bd); }
+  .guide-actions button.ghost { color:var(--txt2); }
+  .gd-ev { color:var(--txt2); font-size:11px; line-height:1.7; margin:2px 0; }
+  .gd-sig { display:inline-block; padding:3px 8px; margin:3px 4px 3px 0; border-radius:3px;
+    font-size:11px; background:#1c2027; border:1px solid var(--bd2); }
+  .gd-sig.sell { color:#ff9b9d; border-color:#5a2a2d; }
+  .gd-sig.buy { color:#6fe3c0; border-color:#205c4a; }
+  .battle { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .battle .bk { background:#181b20; border:1px solid var(--bd2); border-radius:4px; padding:9px 11px; }
+  .battle .bk .lab { color:var(--txt3); font-size:10px; }
+  .battle .bk .val { color:#fff; font-size:15px; font-weight:500; margin-top:3px; }
+  .battle .bk.full { grid-column:1/-1; }
+  .battle ul { margin:5px 0 0; padding-left:16px; color:var(--txt2); font-size:11px; line-height:1.75; }
+  @media (max-width:1050px){ .guide-layout{grid-template-columns:1fr; height:auto;} .guide-steps{display:flex;flex-wrap:wrap;} }
   .foot { color:var(--txt3); font-size:11px; padding:6px 14px; text-align:center; }
   @media (max-width:1050px){ .grid{grid-template-columns:1fr;} .side{position:static;} .motto{display:none;} }
 </style>
@@ -197,6 +239,7 @@
       <span class="m" data-w="scan">全市场选股</span>
       <span class="m" data-w="backtest">策略回测</span>
       <span class="m" data-w="batch">批量统计</span>
+      <span class="m" data-w="guide">引导做T</span>
     </div>
     <div class="tabs" id="tabs">
       <span class="tab on" data-p="day">日线</span>
@@ -382,6 +425,36 @@
         <div class="card"><div class="chead"><span class="ttl">绩效汇总（样本均值）</span></div><div class="pad" id="bstMetrics"></div></div>
         <div class="card" style="margin-top:8px"><div class="chead"><span class="ttl">统计显著性</span></div><div class="pad"><div class="bst-sig" id="bstSig"></div></div></div>
         <div class="card" style="margin-top:8px"><div class="chead"><span class="ttl">结论与说明</span></div><div class="pad"><div class="bst-verdict" id="bstVerdict"></div></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 引导做T ============ -->
+<div class="ws-guide" id="wsGuide" style="display:none; padding:8px;">
+  <div class="toolbar">
+    <label>代码</label><input type="text" id="gdCode" value="600519" placeholder="如 603228">
+    <button id="gdStart">开始引导</button>
+    <span class="hint" style="margin-left:auto">日线定方向 → 60分确认 → 15分找区间 → 5分定点 → 作战卡 · 逐步确认，不跳步</span>
+  </div>
+  <div class="err" id="gdErr"></div>
+  <div class="loading" id="gdLoading">正在分析该周期，请稍候…</div>
+  <div id="gdEmpty" style="padding:50px;text-align:center;color:var(--txt3)">
+    点「开始引导」，按日线→60分→15分→5分四步拆解，最后生成一张可直接照着执行的做T作战卡
+  </div>
+  <div class="guide-layout" id="gdLayout" style="display:none">
+    <div class="guide-steps" id="gdSteps"></div>
+    <div class="guide-main">
+      <div class="guide-card">
+        <div class="guide-head"><span class="no" id="gdStepNo">步骤 1/5</span><span class="ttl" id="gdStepTitle">日线定方向</span></div>
+        <div class="guide-instruction" id="gdInstruction"></div>
+        <div class="guide-conclusion" id="gdConclusion"></div>
+        <div class="guide-detail" id="gdDetail"></div>
+        <div id="gdChart" class="guide-chart"></div>
+        <div class="guide-actions">
+          <button class="ghost" id="gdPrev">上一步</button>
+          <button id="gdNext">确认，下一步 →</button>
+        </div>
       </div>
     </div>
   </div>
@@ -736,7 +809,7 @@ Array.prototype.forEach.call(document.querySelectorAll('#tabs .tab'),function(t)
 function switchWorkspace(name){
   Array.prototype.forEach.call(document.querySelectorAll('#modes .m'),function(m){
     m.classList.toggle('on',m.getAttribute('data-w')===name); });
-  ['analyze','scan','backtest','batch'].forEach(function(w){
+  ['analyze','scan','backtest','batch','guide'].forEach(function(w){
     Array.prototype.forEach.call(document.querySelectorAll('.ws-'+w),function(el){
       if(w!=='analyze'){ el.style.display = (name===w)?'':'none'; return; }
       // 分析模式：结果类元素仅在已有结果时显示，其余(bar2/chips)始终显示
@@ -752,6 +825,7 @@ function switchWorkspace(name){
   window._mode=name;
   if(name==='backtest' && charts.btChart) setTimeout(function(){ charts.btChart.resize(); },50);
   if(name==='batch' && charts.bstChart) setTimeout(function(){ charts.bstChart.resize(); },50);
+  if(name==='guide' && charts.gdChart) setTimeout(function(){ charts.gdChart.resize(); },50);
 }
 Array.prototype.forEach.call(document.querySelectorAll('#modes .m'),function(m){
   m.onclick=function(){ switchWorkspace(m.getAttribute('data-w')); };
@@ -1009,6 +1083,121 @@ Array.prototype.forEach.call(document.querySelectorAll('#bstTable th[data-sort]'
   };
 });
 document.getElementById('bstBtn').onclick=runBatch;
+
+/* ---------- 引导做T：四步拆解 + 作战卡 ---------- */
+var _gdStep=0, _gdCtx={}, _gdData={};
+function gdRenderSteps(){
+  var titles=['日线定方向','60分钟确认','15分钟找区间','5分钟定买卖点','生成作战卡'];
+  document.getElementById('gdSteps').innerHTML=titles.map(function(t,i){
+    var n=i+1, cls=(n===_gdStep?'on':(n<_gdStep?'done':''));
+    return '<div class="gstep '+cls+'"><span class="num">'+(n<_gdStep?'✓':n)+'</span><span>'+t+'</span></div>';
+  }).join('');
+}
+function gdFetch(step){
+  var code=document.getElementById('gdCode').value.trim();
+  if(!code){ alert('请输入股票代码'); return; }
+  document.getElementById('gdErr').style.display='none';
+  document.getElementById('gdLoading').style.display='block';
+  document.getElementById('gdEmpty').style.display='none';
+  var xhr=new XMLHttpRequest(); xhr.open('POST','/api/guide',true);
+  xhr.setRequestHeader('Content-Type','application/json');
+  xhr.onreadystatechange=function(){
+    if(xhr.readyState!==4) return;
+    document.getElementById('gdLoading').style.display='none';
+    var res; try{ res=JSON.parse(xhr.responseText); }catch(e){ res={error:'响应解析失败'}; }
+    if(res.error){
+      var el=document.getElementById('gdErr'); el.textContent=res.error; el.style.display='block';
+      if(!_gdStep) document.getElementById('gdEmpty').style.display='';
+      return;
+    }
+    _gdData[step]=res;
+    if(step<5) _gdCtx['step'+step]=res.context;
+    _gdStep=step; gdRender();
+  };
+  xhr.send(JSON.stringify({code:code,step:step,context:_gdCtx}));
+}
+function gdRender(){
+  var r=_gdData[_gdStep]; if(!r) return;
+  document.getElementById('gdLayout').style.display='grid';
+  document.getElementById('gdStepNo').textContent='步骤 '+_gdStep+'/5';
+  document.getElementById('gdStepTitle').textContent=r.title;
+  document.getElementById('gdInstruction').textContent=r.instruction;
+  var conc=document.getElementById('gdConclusion');
+  conc.textContent=r.conclusion;
+  conc.className='guide-conclusion'+((r.action&&r.action.confirmed===false)?' warn':'');
+  gdRenderDetail(r);
+  var chart=document.getElementById('gdChart');
+  if(_gdStep===5){ chart.style.display='none'; }
+  else{
+    chart.style.display='';
+    if(r.chart&&r.chart.rows&&r.chart.rows.length){
+      if(!charts.gdChart) charts.gdChart=echarts.init(chart,null,{renderer:'canvas'});
+      var opt=klineOption(r.chart.rows,r.chart.md,r.chart.marks,{macd:true,marks:true});
+      if(_gdStep===3&&r.action&&r.action.sell_zone&&r.action.buy_zone){
+        var z=r.action;
+        opt.series[0].markLine={silent:true,symbol:'none',data:[
+          {yAxis:z.sell_zone[0],lineStyle:{color:UP,type:'dashed',width:1},label:{formatter:'高抛 '+z.sell_zone[0],color:UP,fontSize:10}},
+          {yAxis:z.sell_zone[1],lineStyle:{color:UP,type:'dashed',width:1},label:{formatter:'高抛 '+z.sell_zone[1],color:UP,fontSize:10}},
+          {yAxis:z.buy_zone[0],lineStyle:{color:DOWN,type:'dashed',width:1},label:{formatter:'低吸 '+z.buy_zone[0],color:DOWN,fontSize:10}},
+          {yAxis:z.buy_zone[1],lineStyle:{color:DOWN,type:'dashed',width:1},label:{formatter:'低吸 '+z.buy_zone[1],color:DOWN,fontSize:10}}
+        ]};
+      }
+      charts.gdChart.setOption(opt,true);
+      setTimeout(function(){ charts.gdChart.resize(); },50);
+    }
+  }
+  document.getElementById('gdPrev').style.visibility=(_gdStep>1)?'visible':'hidden';
+  document.getElementById('gdNext').textContent=(_gdStep===5)?'完成，重新引导':'确认，下一步 →';
+  gdRenderSteps();
+}
+function gdRenderDetail(r){
+  var box=document.getElementById('gdDetail'), a=r.action||{}, html='';
+  if(r.evidence&&r.evidence.length)
+    html+='<div style="margin-bottom:6px">'+r.evidence.map(function(e){return '<div class="gd-ev">· '+esc(e)+'</div>';}).join('')+'</div>';
+  if(_gdStep===1){
+    html+='<div class="battle">'+
+      '<div class="bk"><div class="lab">今日策略</div><div class="val">'+esc(a.direction)+'</div></div>'+
+      '<div class="bk"><div class="lab">日线趋势 / 八诀相位</div><div class="val">'+esc(a.trend)+' / '+esc(a.phase)+'</div></div></div>'+
+      '<div class="hint" style="margin-top:6px">'+esc(a.phase_desc||'')+'</div>';
+  }else if(_gdStep===2){
+    html+='<div class="battle">'+
+      '<div class="bk"><div class="lab">60分钟趋势</div><div class="val">'+esc(a.trend60)+'</div></div>'+
+      '<div class="bk"><div class="lab">周期确认</div><div class="val" style="color:'+(a.confirmed?'#4fd8ae':'#e8b339')+'">'+(a.confirmed?'通过':'背离')+'</div></div></div>';
+  }else if(_gdStep===3){
+    html+='<div class="battle">'+
+      '<div class="bk"><div class="lab">低吸区（元）</div><div class="val" style="color:#4fd8ae">'+a.buy_zone[0]+' – '+a.buy_zone[1]+'</div></div>'+
+      '<div class="bk"><div class="lab">高抛区（元）</div><div class="val" style="color:#ff9b9d">'+a.sell_zone[0]+' – '+a.sell_zone[1]+'</div></div></div>'+
+      '<div class="hint" style="margin-top:6px">图上虚线已标出四个价位，挂单按这个区间来。</div>';
+  }else if(_gdStep===4){
+    html+='<div class="battle">'+
+      '<div class="bk"><div class="lab">5分钟状态</div><div class="val">'+esc(a.point)+'</div></div>'+
+      '<div class="bk"><div class="lab">现价 / 评分</div><div class="val">'+a.current+' / '+a.score+'</div></div></div>'+
+      '<div style="margin-top:8px">'+(a.signals&&a.signals.length?a.signals.map(function(s){
+        return '<span class="gd-sig '+s.side+'">'+esc(s.kind)+' · '+s.price+' · '+esc(s.desc)+'</span>';
+      }).join(''):'<span class="hint">暂无明显九转/尖尖信号，图上标注供人工复核</span>')+'</div>';
+  }else if(_gdStep===5){
+    html+='<div class="battle">'+
+      '<div class="bk"><div class="lab">方向</div><div class="val">'+esc(a.direction)+'</div></div>'+
+      '<div class="bk"><div class="lab">建议仓位</div><div class="val">'+esc(a.position)+'</div></div>'+
+      '<div class="bk"><div class="lab">低吸区</div><div class="val" style="color:#4fd8ae">'+(a.buy_zone.length?a.buy_zone[0]+' – '+a.buy_zone[1]:'—')+'</div></div>'+
+      '<div class="bk"><div class="lab">高抛区</div><div class="val" style="color:#ff9b9d">'+(a.sell_zone.length?a.sell_zone[0]+' – '+a.sell_zone[1]:'—')+'</div></div>'+
+      '<div class="bk full"><div class="lab">执行清单</div><ul>'+a.checklist.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>'+
+      '<div class="bk full"><div class="lab">操作纪律</div><ul>'+a.discipline.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div></div>'+
+      '<div class="hint" style="margin-top:8px;color:#e8b339">'+esc(a.warning)+'。本卡片按规则引擎生成，仅供参考，不构成投资建议。</div>';
+  }
+  box.innerHTML=html;
+}
+document.getElementById('gdStart').onclick=function(){ _gdStep=0;_gdCtx={};_gdData={};gdFetch(1); };
+document.getElementById('gdNext').onclick=function(){
+  if(_gdStep===5){ _gdStep=0;_gdCtx={};_gdData={};
+    document.getElementById('gdLayout').style.display='none';
+    document.getElementById('gdEmpty').style.display=''; gdFetch(1); return; }
+  gdFetch(_gdStep+1);
+};
+document.getElementById('gdPrev').onclick=function(){ if(_gdStep>1){ _gdStep--; gdRender(); } };
+document.getElementById('gdCode').addEventListener('keydown',function(e){
+  if(e.key==='Enter'){ _gdStep=0;_gdCtx={};_gdData={};gdFetch(1); }
+});
 
 window.onresize=function(){ for(var k in charts){ charts[k].resize(); } };
 renderHist();
