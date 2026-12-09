@@ -8,9 +8,11 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 from flask import Flask, jsonify, render_template, request
 
-from data_source import get_kline, get_name
+from data_source import get_kline, get_daily, get_name
 from peers import recommend
 from signals import analyze, macd
+from scanner import scan as scan_market
+from backtest import run as run_backtest
 
 app = Flask(__name__)
 
@@ -105,6 +107,49 @@ def api_analyze():
     except Exception as e:
         traceback.print_exc()
         return jsonify({"error": "服务内部错误: %s" % e}), 500
+
+
+@app.route("/api/scan", methods=["POST"])
+def api_scan():
+    """全市场八诀相位选股扫描。"""
+    try:
+        data = request.get_json(force=True) or {}
+        pool = min(max(int(data.get("pool", 400)), 50), 1000)
+        phase = str(data.get("phase", "all"))
+        r = scan_market(pool=pool, phase_filter=phase)
+        return jsonify(r)
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"error": "扫描失败: %s" % e}), 500
+
+
+@app.route("/api/backtest", methods=["POST"])
+def api_backtest():
+    """双方法论量化回测。"""
+    try:
+        data = request.get_json(force=True) or {}
+        code = str(data.get("code", "")).strip()
+        if not code:
+            return jsonify({"error": "请输入股票代码"}), 400
+        count = min(max(int(data.get("count", 300)), 120), 800)
+        try:
+            cash = float(data.get("cash", 1000000) or 1000000)
+        except (TypeError, ValueError):
+            cash = 1000000.0
+        cash = min(max(cash, 10000), 100000000)
+        cooldown = min(max(int(data.get("cooldown", 5)), 0), 30)
+
+        rows = get_daily(code, count)
+        if not rows:
+            return jsonify({"error": "未能获取K线数据"}), 502
+        r = run_backtest(code, rows, init_cash=cash, cooldown=cooldown)
+        if "error" in r:
+            return jsonify({"error": r["error"]}), 422
+        r["name"] = get_name(code)
+        return jsonify(r)
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"error": "回测失败: %s" % e}), 500
 
 
 if __name__ == "__main__":
