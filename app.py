@@ -13,6 +13,7 @@ from peers import recommend
 from signals import analyze, macd
 from scanner import scan as scan_market
 from backtest import run as run_backtest
+from batch_backtest import cached_batch_run, resolve_codes
 
 app = Flask(__name__)
 
@@ -150,6 +151,32 @@ def api_backtest():
     except Exception as e:
         traceback.print_exc()
         return jsonify({"error": "回测失败: %s" % e}), 500
+
+
+@app.route("/api/batch_backtest", methods=["POST"])
+def api_batch_backtest():
+    """批量回测统计：股票池层面验证两套策略是否稳定有效。"""
+    try:
+        data = request.get_json(force=True) or {}
+        codes, source = resolve_codes(data.get("codes", ""), data.get("pool", 0))
+        if not codes:
+            return jsonify({"error": "请提供股票代码，或选择全市场股票池"}), 400
+        count = min(max(int(data.get("count", 180)), 120), 500)
+        try:
+            cash = float(data.get("cash", 1000000) or 1000000)
+        except (TypeError, ValueError):
+            cash = 1000000.0
+        cash = min(max(cash, 10000), 100000000)
+        cooldown = min(max(int(data.get("cooldown", 5)), 0), 30)
+
+        r = cached_batch_run(codes, count=count, cash=cash, cooldown=cooldown)
+        if "error" in r:
+            return jsonify({"error": r["error"]}), 422
+        r["source"] = source
+        return jsonify(r)
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"error": "批量回测失败: %s" % e}), 500
 
 
 if __name__ == "__main__":
