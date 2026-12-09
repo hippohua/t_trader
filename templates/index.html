@@ -100,6 +100,27 @@
   .red{color:var(--up);} .green{color:var(--down);}
   .peer { display:flex; justify-content:space-between; padding:2px 0; color:var(--txt2); }
   .hint { color:var(--txt3); font-size:11px; line-height:1.6; padding:3px 0; }
+
+  /* 徐翔八诀 · 主力控盘周期 */
+  .xx-phase { display:flex; align-items:center; gap:8px; padding:6px 8px; margin-bottom:7px;
+    background:#1a1d24; border:1px solid var(--bd2); border-radius:3px; }
+  .xx-phase .tag { font-weight:600; color:#fff; padding:2px 8px; border-radius:3px; white-space:nowrap; }
+  .xx-phase .tag.sell{background:#3a1c1e;color:#ff7b7e;} .xx-phase .tag.buy{background:#12332a;color:#4fd8ae;}
+  .xx-phase .tag.hold{background:#2b2a1c;color:#e8cf7a;} .xx-phase .tag.none{background:#23272e;color:var(--txt2);}
+  .xx-phase .desc { color:var(--txt2); font-size:11px; line-height:1.4; }
+  .xx-rule { border-bottom:1px dashed #242830; padding:5px 0; }
+  .xx-rule:last-child { border-bottom:none; }
+  .xx-rule .rh { display:flex; align-items:center; gap:6px; }
+  .xx-rule .no { color:var(--txt3); font-size:10px; width:14px; }
+  .xx-rule .nm { color:var(--txt); font-weight:500; }
+  .xx-rule .sg { margin-left:auto; font-size:10px; padding:1px 6px; border-radius:3px; white-space:nowrap; }
+  .xx-rule .sg.sell{background:#3a1c1e;color:#ff7b7e;} .xx-rule .sg.buy{background:#12332a;color:#4fd8ae;}
+  .xx-rule .sg.hold{background:#2b2a1c;color:#e8cf7a;} .xx-rule .sg.idle{background:#1c1f24;color:var(--txt3);}
+  .xx-rule .ph { color:var(--txt3); font-size:10px; }
+  .xx-rule .ev { color:var(--txt2); font-size:11px; line-height:1.5; margin-top:2px; }
+  .xx-rule.off .nm, .xx-rule.off .ev { color:var(--txt3); }
+  .xx-rule .mx { color:var(--txt3); font-size:10px; line-height:1.4; margin-top:2px; font-style:italic; }
+  .proxy-tag { color:#e8b339; font-size:9px; border:1px solid #6b5a20; padding:0 4px; border-radius:2px; }
   .foot { color:var(--txt3); font-size:11px; padding:6px 14px; text-align:center; }
   @media (max-width:1050px){ .grid{grid-template-columns:1fr;} .side{position:static;} .motto{display:none;} }
 </style>
@@ -177,6 +198,9 @@
       <div id="pointBox"></div><ul id="evidences"></ul>
     </div></div>
     <div class="card"><div class="chead"><span class="ttl">操作纪律</span></div><div class="pad"><ul id="discipline"></ul></div></div>
+    <div class="card"><div class="chead"><span class="ttl">徐翔八诀 · 主力控盘周期</span><span class="spacer"></span><span class="badge" id="xxNet"></span></div><div class="pad">
+      <div id="xxPhaseBox"></div><div id="xxRules"></div>
+    </div></div>
     <div class="card"><div class="chead"><span class="ttl">持仓与同类标的</span></div><div class="pad">
       <div id="holdingBox"></div><div id="peerBox" style="margin-top:8px"></div>
     </div></div>
@@ -349,6 +373,27 @@ function renderMaLegend(rows){
   }).join('');
 }
 
+function renderXuxiang(xx){
+  var box=document.getElementById('xxRules');
+  document.getElementById('xxNet').textContent=xx&&xx.available?('净分 '+(xx.net>=0?'+':'')+xx.net):'—';
+  if(!xx||!xx.available){ document.getElementById('xxPhaseBox').innerHTML='<span class="hint">K线不足30根，无法运行八诀</span>'; box.innerHTML=''; return; }
+  var dirMap={sell:['卖出/不追','sell'],buy:['低吸/建仓','buy'],hold:['持有不慌','hold'],none:['未触发','idle']};
+  var phCls=(xx.net>0?'sell':xx.net<0?'buy':'hold');
+  document.getElementById('xxPhaseBox').innerHTML='<div class="xx-phase"><span class="tag '+phCls+'">'+esc(xx.phase)+'</span>'+
+    '<span class="desc">'+esc(xx.phase_desc)+'<br><span style="color:var(--txt3)">八诀净分 '+(xx.net>=0?'+':'')+xx.net+' · 触发 '+xx.triggered_count+' 条 · 已并入综合评分（±2封顶）</span></span></div>';
+  box.innerHTML=xx.rules.map(function(r){
+    var d=dirMap[r.signal]||dirMap.none;
+    var cls=r.triggered?'':'off';
+    var mx=r.proxy?' <span class="proxy-tag">代理信号</span>':'';
+    var h='<div class="xx-rule '+cls+'"><div class="rh"><span class="no">'+r.id+'</span>'+
+      '<span class="nm">'+esc(r.name)+'</span><span class="ph">'+esc(r.phase)+'</span>'+
+      '<span class="sg '+d[1]+'">'+(r.triggered?d[0]:'—')+'</span></div>';
+    if(r.triggered) h+='<div class="ev">'+esc(r.evidence)+'</div>';
+    h+='<div class="mx">'+esc(r.maxim)+mx+'</div></div>';
+    return h;
+  }).join('');
+}
+
 function render(data){
   window._lastData=data;
   document.getElementById('result').style.display='grid';
@@ -403,6 +448,7 @@ function render(data){
   document.getElementById('pointBox').innerHTML=pb||'<span class="hint">暂无明确点位</span>';
   document.getElementById('evidences').innerHTML=adv.evidences.map(function(e){return '<li>'+esc(e)+'</li>';}).join('');
   document.getElementById('discipline').innerHTML=adv.discipline.map(function(d){return '<li>'+esc(d)+'</li>';}).join('');
+  renderXuxiang(a.xuxiang);
 
   var h=data.holding;
   if(h){
