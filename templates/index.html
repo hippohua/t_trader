@@ -121,6 +121,48 @@
   .xx-rule.off .nm, .xx-rule.off .ev { color:var(--txt3); }
   .xx-rule .mx { color:var(--txt3); font-size:10px; line-height:1.4; margin-top:2px; font-style:italic; }
   .proxy-tag { color:#e8b339; font-size:9px; border:1px solid #6b5a20; padding:0 4px; border-radius:2px; }
+
+  /* 工作模式切换 */
+  .modes { display:flex; gap:0; background:#15181d; border:1px solid var(--bd2); border-radius:4px; overflow:hidden; }
+  .modes .m { padding:6px 16px; color:var(--txt2); cursor:pointer; border-right:1px solid var(--bd2); white-space:nowrap; }
+  .modes .m:last-child { border-right:none; }
+  .modes .m:hover { background:var(--panel2); color:var(--txt); }
+  .modes .m.on { background:#243044; color:#fff; font-weight:600; box-shadow:inset 0 -2px 0 var(--blue); }
+  .workspace { display:none; }
+  .workspace.on { display:block; }
+
+  /* 选股 / 回测工具条 */
+  .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:9px 12px;
+    background:var(--panel); border:1px solid var(--bd); border-radius:4px; margin-bottom:8px; }
+  .toolbar label { color:var(--txt2); }
+  .toolbar .sep { width:1px; height:18px; background:var(--bd2); margin:0 4px; }
+  .stat-row { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+  .stat { background:var(--panel); border:1px solid var(--bd); border-radius:4px; padding:7px 12px; min-width:96px; }
+  .stat .v { font-size:16px; font-weight:600; color:#fff; }
+  .stat .l { color:var(--txt3); font-size:10px; margin-top:2px; }
+
+  /* 选股结果表 */
+  .tblwrap { background:var(--panel); border:1px solid var(--bd); border-radius:4px; overflow:auto; max-height:72vh; }
+  table { width:100%; border-collapse:collapse; font-size:11px; white-space:nowrap; }
+  th { position:sticky; top:0; background:#1c2027; color:var(--txt2); font-weight:500;
+    text-align:left; padding:7px 9px; border-bottom:1px solid var(--bd2); cursor:default; }
+  td { padding:6px 9px; border-bottom:1px solid #20242b; color:var(--txt); }
+  tr:hover td { background:#1a1e25; }
+  td .pk { color:var(--blue); cursor:pointer; }
+  td .pk:hover { text-decoration:underline; }
+  .phase-pill { display:inline-block; padding:1px 7px; border-radius:3px; font-size:10px; }
+  .phase-pill.sell{background:#3a1c1e;color:#ff7b7e;} .phase-pill.buy{background:#12332a;color:#4fd8ae;}
+  .phase-pill.hold{background:#2b2a1c;color:#e8cf7a;}
+  .rules-mini { color:var(--txt3); font-size:10px; }
+
+  /* 回测结果 */
+  .bt-grid { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:8px; align-items:start; }
+  .bt-cmp { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .bt-metric { display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px dashed #23262c; font-size:11px; }
+  .bt-metric:last-child { border-bottom:none; }
+  .bt-metric span { color:var(--txt2); } .bt-metric b { font-weight:600; }
+  .bt-chart { height:340px; }
+  @media (max-width:1050px){ .bt-grid{grid-template-columns:1fr;} .bt-cmp{grid-template-columns:1fr 1fr;} }
   .foot { color:var(--txt3); font-size:11px; padding:6px 14px; text-align:center; }
   @media (max-width:1050px){ .grid{grid-template-columns:1fr;} .side{position:static;} .motto{display:none;} }
 </style>
@@ -130,6 +172,11 @@
 <div class="topbar">
   <div class="bar1">
     <span class="logo"><i>▍</i> 做T交易指引</span>
+    <div class="modes" id="modes">
+      <span class="m on" data-w="analyze">个股分析</span>
+      <span class="m" data-w="scan">全市场选股</span>
+      <span class="m" data-w="backtest">策略回测</span>
+    </div>
     <div class="tabs" id="tabs">
       <span class="tab on" data-p="day">日线</span>
       <span class="tab" data-p="min" data-s="5">5分</span>
@@ -139,7 +186,7 @@
     </div>
     <span class="motto">同类相提 · 衰竭为佳 · 多点共振</span>
   </div>
-  <div class="bar2">
+  <div class="bar2 ws-analyze">
     <label>代码</label><input type="text" id="code" value="600519" placeholder="如 603228">
     <label>数量</label><input type="number" id="qty" value="1000" min="0">
     <label>买入价</label><input type="number" id="buy_price" step="0.01" min="0" placeholder="选填">
@@ -150,18 +197,18 @@
       <button class="ghost" id="clearHist">清空</button>
     </span>
   </div>
-  <div class="chips" id="chips"></div>
+  <div class="chips ws-analyze" id="chips"></div>
 </div>
 
-<div class="quote" id="quote" style="display:none">
+<div class="quote ws-analyze" id="quote" style="display:none">
   <span class="qname" id="qName"></span><span class="qcode" id="qCode"></span>
   <span class="qprice" id="qPrice"></span><span class="qchg" id="qChg"></span>
   <span class="qmeta" id="qMeta"></span>
 </div>
-<div class="err" id="err"></div>
-<div class="loading" id="loading">正在拉取K线并计算信号，请稍候…</div>
+<div class="err ws-analyze" id="err"></div>
+<div class="loading ws-analyze" id="loading">正在拉取K线并计算信号，请稍候…</div>
 
-<div class="grid" id="result" style="display:none">
+<div class="grid ws-analyze" id="result" style="display:none">
   <div class="main">
     <div class="card">
       <div class="chead"><span class="ttl" id="title1">主标的 K线</span>
@@ -206,6 +253,69 @@
     </div></div>
   </div>
 </div>
+
+<!-- ============ 全市场选股 ============ -->
+<div class="ws-scan" id="wsScan" style="display:none; padding:8px;">
+  <div class="toolbar">
+    <label>股票池</label>
+    <select id="scanPool"><option value="200">成交额前200</option><option value="400" selected>前400</option><option value="600">前600</option><option value="1000">前1000</option></select>
+    <label>相位筛选</label>
+    <select id="scanPhase">
+      <option value="all">全部相位</option>
+      <option value="buy">只看出手时机(建仓/吸筹/拉升/洗盘)</option>
+      <option value="risk">只看风险提示(派发/情绪顶等)</option>
+      <option value="建仓">建仓 · 不挖深坑不建仓</option>
+      <option value="吸筹">吸筹 · 买横买坑</option>
+      <option value="拉升前">拉升前 · 连续小涨</option>
+      <option value="洗盘">洗盘 · 急跌无量</option>
+      <option value="情绪顶">情绪顶 · 人声鼎沸</option>
+      <option value="派发">派发 · 连续大涨</option>
+      <option value="风险">风险 · 急跌放量</option>
+    </select>
+    <button id="scanBtn">开始扫描</button>
+    <span class="hint" style="margin-left:auto">三级漏斗：全市场快照 → 活跃股池 → 逐只跑八诀</span>
+  </div>
+  <div class="stat-row" id="scanStats"></div>
+  <div class="tblwrap">
+    <table id="scanTable">
+      <thead><tr><th>代码</th><th>名称</th><th>现价</th><th>涨跌%</th><th>成交额(亿)</th><th>换手%</th><th>量比</th><th>市值(亿)</th><th>相位</th><th>净分</th><th>触发八诀</th></tr></thead>
+      <tbody><tr><td colspan="11" style="color:var(--txt3);text-align:center;padding:30px">点击「开始扫描」筛选全市场</td></tr></tbody>
+    </table>
+  </div>
+  <div class="hint" style="margin-top:8px">点击表格里的代码可直接进入个股分析。结果仅供参考，不构成投资建议。</div>
+  <div class="err" id="scanErr" style="display:none"></div>
+</div>
+
+<!-- ============ 策略回测 ============ -->
+<div class="ws-backtest" id="wsBacktest" style="display:none; padding:8px;">
+  <div class="toolbar">
+    <label>代码</label><input type="text" id="btCode" value="600519" placeholder="如 002460">
+    <label>历史K线</label>
+    <select id="btCount"><option value="180">180根(约9个月)</option><option value="300" selected>300根(约15个月)</option><option value="500">500根(约2年)</option><option value="800">800根(约3年)</option></select>
+    <label>初始资金</label><input type="number" id="btCash" value="1000000" min="10000" step="10000">
+    <label>冷却天数</label><input type="number" id="btCool" value="5" min="0" max="30" style="width:56px">
+    <button id="btBtn">开始回测</button>
+    <span class="hint" style="margin-left:auto">T日收盘生成信号 · T+1开盘成交 · 佣金万三+印花税千一</span>
+  </div>
+  <div class="err" id="btErr" style="display:none"></div>
+  <div class="hint" id="btWarn" style="display:none;color:#e8b339"></div>
+  <div id="btResult" style="display:none">
+    <div class="bt-grid">
+      <div>
+        <div class="card"><div class="chead"><span class="ttl" id="btTitle">双策略净值曲线</span></div><div class="pad"><div id="btChart" class="bt-chart"></div></div></div>
+        <div class="card" style="margin-top:8px"><div class="chead"><span class="ttl">交易明细对比</span></div><div class="pad" style="max-height:340px;overflow:auto">
+          <table id="btTrades"><thead><tr><th>策略</th><th>日期</th><th>方向</th><th>价格</th><th>数量</th><th>盈亏</th><th>盈亏%</th><th>原因</th></tr></thead><tbody></tbody></table>
+        </div></div>
+      </div>
+      <div class="side" style="position:static">
+        <div class="card"><div class="chead"><span class="ttl">绩效对比</span></div><div class="pad" id="btMetrics"></div></div>
+        <div class="card" style="margin-top:8px"><div class="chead"><span class="ttl">说明</span></div><div class="pad"><div class="hint" id="btNote"></div></div></div>
+      </div>
+    </div>
+  </div>
+  <div id="btEmpty" style="padding:40px;text-align:center;color:var(--txt3)">设置参数后点击「开始回测」，对比做T规则引擎与徐翔八诀的历史表现</div>
+</div>
+
 <div class="foot">规则引擎，非预测模型 · 所有信号仅供参考，不构成投资建议</div>
 
 <script>
@@ -551,8 +661,149 @@ Array.prototype.forEach.call(document.querySelectorAll('#tabs .tab'),function(t)
     t.classList.add('on');
   };
 });
+/* ---------- 工作模式切换 ---------- */
+function switchWorkspace(name){
+  Array.prototype.forEach.call(document.querySelectorAll('#modes .m'),function(m){
+    m.classList.toggle('on',m.getAttribute('data-w')===name); });
+  ['analyze','scan','backtest'].forEach(function(w){
+    Array.prototype.forEach.call(document.querySelectorAll('.ws-'+w),function(el){
+      if(w!=='analyze'){ el.style.display = (name===w)?'':'none'; return; }
+      // 分析模式：结果类元素仅在已有结果时显示，其余(bar2/chips)始终显示
+      if(el.id==='result'){ el.style.display=(name==='analyze'&&window._hasResult)?'grid':'none'; }
+      else if(el.id==='quote'){ el.style.display=(name==='analyze'&&window._hasResult)?'flex':'none'; }
+      else if(el.classList.contains('err')||el.classList.contains('loading')){
+        // err/loading 由各自逻辑控制显隐，这里只在离开分析模式时隐藏
+        if(name!=='analyze') el.style.display='none';
+      }
+      else el.style.display = (name==='analyze')?'':'none';
+    });
+  });
+  window._mode=name;
+  if(name==='backtest' && charts.btChart) setTimeout(function(){ charts.btChart.resize(); },50);
+}
+Array.prototype.forEach.call(document.querySelectorAll('#modes .m'),function(m){
+  m.onclick=function(){ switchWorkspace(m.getAttribute('data-w')); };
+});
+
+/* ---------- 全市场选股 ---------- */
+function phaseCls(p){ return (p==='情绪顶'||p==='派发'||p==='派发警惕'||p==='风险'||p==='诱多')?'sell':
+  (p==='建仓'||p==='吸筹'||p==='拉升前')?'buy':'hold'; }
+function runScan(){
+  var pool=document.getElementById('scanPool').value, phase=document.getElementById('scanPhase').value;
+  var btn=document.getElementById('scanBtn'); btn.disabled=true; btn.textContent='扫描中…';
+  document.getElementById('scanErr').style.display='none';
+  var xhr=new XMLHttpRequest(); xhr.open('POST','/api/scan',true);
+  xhr.setRequestHeader('Content-Type','application/json');
+  xhr.onreadystatechange=function(){
+    if(xhr.readyState!==4) return;
+    btn.disabled=false; btn.textContent='开始扫描';
+    var res; try{ res=JSON.parse(xhr.responseText); }catch(e){ res={error:'响应解析失败'}; }
+    if(res.error){ var e=document.getElementById('scanErr'); e.textContent=res.error; e.style.display='block'; return; }
+    renderScan(res);
+  };
+  xhr.send(JSON.stringify({pool:pool,phase:phase}));
+}
+function renderScan(r){
+  document.getElementById('scanStats').innerHTML=
+    '<div class="stat"><div class="v">'+r.total_market+'</div><div class="l">全市场A股</div></div>'+
+    '<div class="stat"><div class="v">'+r.pool_size+'</div><div class="l">活跃股池</div></div>'+
+    '<div class="stat"><div class="v" style="color:var(--accent)">'+r.matched+'</div><div class="l">八诀命中</div></div>'+
+    '<div class="stat"><div class="v">'+r.elapsed+'s</div><div class="l">扫描耗时</div></div>';
+  var tb=document.querySelector('#scanTable tbody');
+  if(!r.results.length){ tb.innerHTML='<tr><td colspan="11" style="color:var(--txt3);text-align:center;padding:24px">当前筛选条件下无命中标的</td></tr>'; return; }
+  tb.innerHTML=r.results.map(function(x){
+    var rules=x.rules.map(function(z){return z.id+'('+(z.signal==='sell'?'卖':z.signal==='buy'?'买':z.signal==='hold'?'持':'—')+')';}).join(' ');
+    return '<tr><td><span class="pk" data-code="'+x.code+'">'+x.code+'</span></td><td>'+esc(x.name)+'</td>'+
+      '<td>'+x.price+'</td><td class="'+(x.chg>=0?'red':'green')+'">'+(x.chg>=0?'+':'')+x.chg+'</td>'+
+      '<td>'+x.amount+'</td><td>'+x.turnover+'</td><td>'+x.vol_ratio+'</td><td>'+x.mktcap+'</td>'+
+      '<td><span class="phase-pill '+phaseCls(x.phase)+'">'+esc(x.phase)+'</span></td>'+
+      '<td class="'+(x.net>0?'green':x.net<0?'red':'')+'">'+(x.net>=0?'+':'')+x.net+'</td>'+
+      '<td class="rules-mini">'+rules+'</td></tr>';
+  }).join('');
+  Array.prototype.forEach.call(tb.querySelectorAll('.pk'),function(el){
+    el.onclick=function(){
+      document.getElementById('code').value=el.getAttribute('data-code');
+      switchWorkspace('analyze'); runAnalyze();
+    };
+  });
+}
+document.getElementById('scanBtn').onclick=runScan;
+
+/* ---------- 策略回测 ---------- */
+function runBacktest(){
+  var code=document.getElementById('btCode').value.trim();
+  if(!code){ alert('请输入股票代码'); return; }
+  var btn=document.getElementById('btBtn'); btn.disabled=true; btn.textContent='回测中…';
+  document.getElementById('btErr').style.display='none';
+  document.getElementById('btWarn').style.display='none';
+  var payload={code:code,count:document.getElementById('btCount').value,
+    cash:document.getElementById('btCash').value,cooldown:document.getElementById('btCool').value};
+  var xhr=new XMLHttpRequest(); xhr.open('POST','/api/backtest',true);
+  xhr.setRequestHeader('Content-Type','application/json');
+  xhr.onreadystatechange=function(){
+    if(xhr.readyState!==4) return;
+    btn.disabled=false; btn.textContent='开始回测';
+    var res; try{ res=JSON.parse(xhr.responseText); }catch(e){ res={error:'响应解析失败'}; }
+    if(res.error){ var e=document.getElementById('btErr'); e.textContent=res.error; e.style.display='block'; return; }
+    renderBacktest(res);
+  };
+  xhr.send(JSON.stringify(payload));
+}
+function fmtPct(v){ return (v>=0?'+':'')+v+'%'; }
+function renderBacktest(r){
+  document.getElementById('btEmpty').style.display='none';
+  document.getElementById('btResult').style.display='block';
+  document.getElementById('btTitle').textContent=r.name+' '+r.code+' · 双策略净值对比（'+r.start+' ~ '+r.end+'）';
+  if(r.warning){ var w=document.getElementById('btWarn'); w.textContent='⚠ '+r.warning; w.style.display='block'; }
+  var a=r.strategy_original, b=r.strategy_xuxiang;
+  // 净值曲线
+  if(!charts.btChart) charts.btChart=echarts.init(document.getElementById('btChart'),null,{renderer:'canvas'});
+  charts.btChart.setOption({
+    backgroundColor:'transparent',
+    tooltip:{trigger:'axis'},
+    legend:{data:['做T规则引擎','徐翔八诀','买入持有'],textStyle:{color:'#8b939f'},top:0},
+    grid:{left:60,right:20,top:30,bottom:30},
+    xAxis:{type:'category',data:r.dates,axisLine:{lineStyle:{color:'#323842'}},axisLabel:{color:'#5f6672'}},
+    yAxis:{type:'value',scale:true,axisLine:{lineStyle:{color:'#323842'}},axisLabel:{color:'#5f6672'},
+      splitLine:{lineStyle:{color:'#23262c'}}},
+    series:[
+      {name:'做T规则引擎',type:'line',data:a.equity_curve,showSymbol:false,smooth:true,lineStyle:{width:2,color:'#4f9cf9'}},
+      {name:'徐翔八诀',type:'line',data:b.equity_curve,showSymbol:false,smooth:true,lineStyle:{width:2,color:'#e8b339'}},
+      {name:'买入持有',type:'line',data:a.bh_curve,showSymbol:false,smooth:true,lineStyle:{width:1,color:'#5f6672',type:'dashed'}}
+    ]
+  },true);
+  // 绩效表
+  var rows=[['总收益率','total_return','%'],['年化收益','annual_return','%'],['最大回撤','max_drawdown','%'],
+    ['交易次数','trade_count',''],['胜率','win_rate','%'],['盈亏比','pl_ratio',''],
+    ['买入持有','buy_hold_return','%'],['超额收益','excess_return','%']];
+  document.getElementById('btMetrics').innerHTML=
+    '<div class="kv"><span>策略</span><b>做T引擎 / 徐翔八诀</b></div>'+
+    rows.map(function(x){
+      var av=a[x[1]],bv=b[x[1]];
+      var fmt=function(v){ return x[2]==='%'?fmtPct(v):v; };
+      var cls=function(v){ return x[2]==='%'?(v>=0?'red':'green'):''; };
+      return '<div class="bt-metric"><span>'+x[0]+'</span><b><span class="'+cls(av)+'">'+fmt(av)+'</span>'+
+        ' <span style="color:var(--txt3)">/</span> <span class="'+cls(bv)+'">'+fmt(bv)+'</span></b></div>';
+    }).join('');
+  // 交易明细
+  var all=a.trades.map(function(t){return Object.assign({st:'做T引擎'},t);})
+    .concat(b.trades.map(function(t){return Object.assign({st:'徐翔八诀'},t);}));
+  all.sort(function(x,y){ return x.date<y.date?-1:x.date>y.date?1:0; });
+  document.querySelector('#btTrades tbody').innerHTML=all.length? all.map(function(t){
+    return '<tr><td>'+t.st+'</td><td>'+t.date+'</td><td class="'+(t.side==='买入'?'red':'green')+'">'+t.side+'</td>'+
+      '<td>'+t.price+'</td><td>'+t.qty+'</td><td class="'+(t.pnl>=0?'red':'green')+'">'+(t.pnl!=null?t.pnl:'—')+'</td>'+
+      '<td>'+(t.pnl_pct!=null?fmtPct(t.pnl_pct):'—')+'</td><td class="rules-mini">'+esc(t.reason)+'</td></tr>';
+  }).join('') : '<tr><td colspan="8" style="text-align:center;color:var(--txt3);padding:16px">无成交记录</td></tr>';
+  document.getElementById('btNote').textContent=r.note+' 信号总数 '+r.signals.length+' 条。胜率与盈亏比按卖出平仓统计；回测不代表未来表现。';
+}
+document.getElementById('btBtn').onclick=runBacktest;
+document.getElementById('btCode').addEventListener('keydown',function(e){ if(e.key==='Enter') runBacktest(); });
+
 window.onresize=function(){ for(var k in charts){ charts[k].resize(); } };
 renderHist();
+// render() 里标记已有结果，供模式切换恢复显示
+var _origRender=render;
+render=function(d){ _origRender(d); window._hasResult=true; };
 </script>
 </body>
 </html>
